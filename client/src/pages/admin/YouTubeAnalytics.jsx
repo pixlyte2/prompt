@@ -26,6 +26,7 @@ import {
   GitCompareArrows,
   ArrowUp,
   HelpCircle,
+  Search,
 } from "lucide-react";
 import {
   XAxis,
@@ -45,6 +46,7 @@ import {
 import { toast } from "react-hot-toast";
 import AdminLayout from "../../layout/AdminLayout";
 import PageTabBar from "../../components/PageTabBar";
+import YouTubeVideoAnalysisPanel from "../../components/YouTubeVideoAnalysisPanel";
 import api from "../../services/api";
 import {
   formatCompact,
@@ -609,6 +611,7 @@ const DEFAULT_VIDEO_LIMIT = 50;
 const PAGE_TABS = [
   { id: "analytics", label: "Analytics", shortLabel: "Analytics", icon: BarChart3 },
   { id: "compare", label: "Channel Compare", shortLabel: "Compare", icon: GitCompareArrows },
+  { id: "video-analysis", label: "Video Analysis", shortLabel: "Video", icon: Search },
 ];
 
 const COMPARE_METRICS = [
@@ -1742,7 +1745,9 @@ function YouTubeAnalytics() {
 
         {/* Main — header, KPIs, and charts scroll together on all breakpoints */}
         <div className="flex-1 min-w-0 flex flex-col min-h-0 overflow-y-auto custom-scrollbar relative isolate">
-          {pageTab === "compare" ? (
+          {pageTab === "video-analysis" ? (
+            <YouTubeVideoAnalysisPanel />
+          ) : pageTab === "compare" ? (
             <div className="space-y-2 sm:space-y-2.5 pb-3 sm:pb-4">
               <header className="buffer-card overflow-hidden flex-shrink-0">
                 <div className="p-2 sm:p-2.5 border-b border-gray-100 dark:border-gray-700/80">

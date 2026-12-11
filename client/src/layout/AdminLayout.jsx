@@ -36,11 +36,8 @@ export default function AdminLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     return localStorage.getItem("SIDEBAR_COLLAPSED") === "true";
   });
-  const [weekPanelCollapsed, setWeekPanelCollapsed] = useState(() => {
-    const stored = localStorage.getItem("WEEK_PANEL_COLLAPSED");
-    if (stored === null) return true;
-    return stored === "true";
-  });
+  // Always start collapsed so /video-tasks is not fetched on every admin page mount.
+  const [weekPanelCollapsed, setWeekPanelCollapsed] = useState(true);
 
   const handleToggleCollapse = () => {
     setSidebarCollapsed((prev) => {
@@ -51,11 +48,7 @@ export default function AdminLayout({
   };
 
   const handleToggleWeekPanel = () => {
-    setWeekPanelCollapsed((prev) => {
-      const newVal = !prev;
-      localStorage.setItem("WEEK_PANEL_COLLAPSED", String(newVal));
-      return newVal;
-    });
+    setWeekPanelCollapsed((prev) => !prev);
   };
 
   const role = getRole();
@@ -74,7 +67,6 @@ export default function AdminLayout({
         onCloseMobile={() => setMobileNavOpen(false)}
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={handleToggleCollapse}
-        showTomorrowPipeline={!isVoLimitedRole}
       />
 
       <div

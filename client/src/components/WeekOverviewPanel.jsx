@@ -435,6 +435,10 @@ function WeekOverviewPanel({ isCollapsed, onToggleCollapse }) {
   );
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  /** Data is only requested after the user expands the panel at least once. */
+  const [hasRequestedLoad, setHasRequestedLoad] = useState(
+    () => weekOverviewTasksCache !== undefined,
+  );
 
   const weekDays = useMemo(() => getWeekDays(), []);
   const todayKey = toDateKey(new Date());
@@ -452,10 +456,12 @@ function WeekOverviewPanel({ isCollapsed, onToggleCollapse }) {
   );
 
   const { weekTaskTotal } = analytics;
+  const hasLoadedData = hasRequestedLoad && weekOverviewTasksCache !== undefined;
 
   const fetchTasks = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
+    setHasRequestedLoad(true);
     try {
       const { data } = await api.get("/video-tasks");
       const next = Array.isArray(data) ? data : [];
@@ -471,9 +477,11 @@ function WeekOverviewPanel({ isCollapsed, onToggleCollapse }) {
   };
 
   useEffect(() => {
+    // Lazy-load: never hit /video-tasks while collapsed.
     if (isCollapsed) return;
     if (weekOverviewTasksCache !== undefined) {
       setTasks(weekOverviewTasksCache);
+      setHasRequestedLoad(true);
       return;
     }
     fetchTasks();
@@ -549,46 +557,60 @@ function WeekOverviewPanel({ isCollapsed, onToggleCollapse }) {
           </div>
         ) : isCollapsed ? (
           <div className="flex flex-col flex-1 min-h-0 p-1.5 gap-1 overflow-hidden">
-            {weekDays.map(({ dateKey, shortLabel }) => {
-              const dayCounts = byDay[dateKey] || {};
-              const dailySummary = buildDayDailySummary(dayCounts);
-              const dayTotal = dailySummary.total;
-              const isToday = dateKey === todayKey;
-              const formatHint = [
-                dailySummary.long > 0 ? `${dailySummary.long}L` : "",
-                dailySummary.short > 0 ? `${dailySummary.short}S` : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <div
-                  key={dateKey}
-                  title={`${shortLabel}: ${dayTotal}${formatHint ? ` · ${formatHint}` : ""}`}
-                  className={`flex-1 flex flex-col items-center justify-center gap-1 rounded-xl border min-h-0 py-1 transition-colors ${
-                    isToday
-                      ? "bg-blue-100 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 shadow-sm shadow-blue-500/20"
-                      : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-800"
-                  }`}
-                >
-                  <span className={`text-[10px] font-black uppercase leading-none tracking-wide ${isToday ? "text-blue-600" : "text-gray-500"}`}>
-                    {shortLabel.slice(0, 2)}
-                  </span>
-                  <span className={`text-sm font-black tabular-nums leading-none ${dayTotal ? "text-gray-900 dark:text-white" : "text-gray-400"}`}>
-                    {dayTotal || "·"}
-                  </span>
-                  {formatHint ? (
-                    <div className="flex flex-col items-center gap-0.5 leading-none">
-                      {dailySummary.long > 0 && (
-                        <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">{dailySummary.long}L</span>
-                      )}
-                      {dailySummary.short > 0 && (
-                        <span className="text-[9px] font-bold text-orange-600 dark:text-orange-400">{dailySummary.short}S</span>
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
+            {hasLoadedData ? (
+              weekDays.map(({ dateKey, shortLabel }) => {
+                const dayCounts = byDay[dateKey] || {};
+                const dailySummary = buildDayDailySummary(dayCounts);
+                const dayTotal = dailySummary.total;
+                const isToday = dateKey === todayKey;
+                const formatHint = [
+                  dailySummary.long > 0 ? `${dailySummary.long}L` : "",
+                  dailySummary.short > 0 ? `${dailySummary.short}S` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <div
+                    key={dateKey}
+                    title={`${shortLabel}: ${dayTotal}${formatHint ? ` · ${formatHint}` : ""}`}
+                    className={`flex-1 flex flex-col items-center justify-center gap-1 rounded-xl border min-h-0 py-1 transition-colors ${
+                      isToday
+                        ? "bg-blue-100 dark:bg-blue-950/50 border-blue-400 dark:border-blue-600 shadow-sm shadow-blue-500/20"
+                        : "bg-white/60 dark:bg-gray-800/40 border-gray-100 dark:border-gray-800"
+                    }`}
+                  >
+                    <span className={`text-[10px] font-black uppercase leading-none tracking-wide ${isToday ? "text-blue-600" : "text-gray-500"}`}>
+                      {shortLabel.slice(0, 2)}
+                    </span>
+                    <span className={`text-sm font-black tabular-nums leading-none ${dayTotal ? "text-gray-900 dark:text-white" : "text-gray-400"}`}>
+                      {dayTotal || "·"}
+                    </span>
+                    {formatHint ? (
+                      <div className="flex flex-col items-center gap-0.5 leading-none">
+                        {dailySummary.long > 0 && (
+                          <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">{dailySummary.long}L</span>
+                        )}
+                        {dailySummary.short > 0 && (
+                          <span className="text-[9px] font-bold text-orange-600 dark:text-orange-400">{dailySummary.short}S</span>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
+            ) : (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-200 dark:border-gray-700 text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 transition-colors"
+                title="Expand week overview"
+              >
+                <CalendarDays size={16} aria-hidden />
+                <span className="text-[9px] font-bold uppercase tracking-wider [writing-mode:vertical-rl] rotate-180">
+                  Week
+                </span>
+              </button>
+            )}
           </div>
         ) : weekTaskTotal === 0 ? (
           <div className="flex flex-col flex-1 min-h-0 p-3">

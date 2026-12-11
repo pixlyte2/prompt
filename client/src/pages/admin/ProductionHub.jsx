@@ -19,9 +19,6 @@ import {
   Plus,
   Link,
   AlertTriangle,
-  Calendar,
-  TrendingUp,
-  ListChecks,
   Pencil,
   Instagram,
   Facebook,
@@ -111,10 +108,10 @@ function FilterSegment({ options, value, onChange, variant = "default" }) {
   );
 }
 
-function SearchInput({ value, onChange, placeholder, onClear }) {
+function SearchInput({ value, onChange, placeholder, onClear, className = "" }) {
   return (
-    <div className="relative flex-1 min-w-[200px] max-w-md group">
-      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+    <div className={`relative flex-1 min-w-[140px] max-w-[220px] group ${className}`}>
+      <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
         <Search size={14} className="text-gray-400 group-focus-within:text-blue-500 transition-colors duration-300" />
       </div>
       <input
@@ -122,13 +119,13 @@ function SearchInput({ value, onChange, placeholder, onClear }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full pl-7 pr-7 py-1 rounded-lg sm:rounded-xl border border-gray-200/60 dark:border-gray-700/60 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md text-[10px] sm:text-xs text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400/50 dark:focus:border-blue-500/50 hover:bg-white dark:hover:bg-gray-800 transition-all duration-300 shadow-sm"
+        className="w-full pl-7 pr-7 py-1.5 rounded-xl border border-gray-200/60 dark:border-gray-700/60 bg-white/60 dark:bg-gray-800/60 backdrop-blur-md text-[11px] sm:text-xs text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400/50 dark:focus:border-blue-500/50 hover:bg-white dark:hover:bg-gray-800 transition-all duration-300 shadow-sm"
       />
       {value && (
         <button
           type="button"
           onClick={onClear}
-          className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors duration-200"
+          className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors duration-200"
         >
           <X size={14} />
         </button>
@@ -495,7 +492,7 @@ function toDateKey(d) {
 }
 
 function formatDateLabel(key) {
-  if (!key || key === "no-date") return "Backlog";
+  if (!key || key === "no-date") return "No date";
   const d = new Date(key + "T00:00:00");
   const today = new Date();
   const todayKey = toDateKey(today);
@@ -548,21 +545,6 @@ function getTaskThumbnail(task) {
   const ytId = task.videoId || extractYoutubeId(task.url);
   if (ytId) return `https://i.ytimg.com/vi/${ytId}/default.jpg`;
   return null;
-}
-
-/* ─── Stat Card ─── */
-function StatCard({ icon: Icon, label, count, color, bgColor }) {
-  return (
-    <div className={`flex items-center gap-1.5 rounded bg-transparent border-none min-w-0 transition-opacity hover:opacity-80`}>
-      <div className={`flex-shrink-0 w-4.5 h-4.5 rounded flex items-center justify-center ${color} ring-1 ring-inset ring-white/10`}>
-        <Icon size={11} />
-      </div>
-      <div className="flex items-baseline gap-1 min-w-0">
-        <span className="text-[13px] sm:text-[15px] font-black text-gray-900 dark:text-white tabular-nums leading-none">{count}</span>
-        <span className="text-[8px] sm:text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-tighter truncate">{label}</span>
-      </div>
-    </div>
-  );
 }
 
 /* ─── Status Checkbox ─── */
@@ -1918,14 +1900,13 @@ const PLATFORM_OPTIONS = [
   { value: "website", label: "Website", icon: Globe, placeholder: "https://example.com/article" },
 ];
 
-function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
+function ContentModal({ open, onClose, onSaved, editTask }) {
   const isEdit = !!editTask;
   const [urlInput, setUrlInput] = useState("");
   const [title, setTitle] = useState("");
   const [platform, setPlatform] = useState("youtube");
   const [contentFormat, setContentFormat] = useState([]);
   const [assignedTo, setAssignedTo] = useState([]);
-  const [channelType, setChannelType] = useState(channelTypes[0] || "");
   const [scheduledDate, setScheduledDate] = useState(null);
   const [notes, setNotes] = useState("");
   const [script, setScript] = useState("");
@@ -1938,14 +1919,14 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
 
   if (open && !initialized) {
     setError(null);
+    const defaultDate = new Date(Date.now() + 86_400_000).toISOString().split("T")[0];
     if (editTask) {
       setUrlInput(editTask.url || (editTask.videoId ? `https://www.youtube.com/watch?v=${editTask.videoId}` : ""));
       setTitle(editTask.title || "");
       setPlatform(editTask.platform || "youtube");
       setContentFormat(Array.isArray(editTask.contentFormat) ? editTask.contentFormat : (editTask.contentFormat ? [editTask.contentFormat] : []));
       setAssignedTo(Array.isArray(editTask.assignedTo) ? editTask.assignedTo : (editTask.assignedTo ? [editTask.assignedTo] : []));
-      setChannelType(editTask.channelType || channelTypes[0] || "");
-      setScheduledDate(editTask.scheduledDate ? toDateKey(editTask.scheduledDate) : null);
+      setScheduledDate(editTask.scheduledDate ? toDateKey(editTask.scheduledDate) : defaultDate);
       setNotes(editTask.notes || "");
       setScript(editTask.script || "");
       setPendingVoiceFile(null);
@@ -1956,8 +1937,7 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
       setPlatform("youtube");
       setContentFormat([]);
       setAssignedTo([]);
-      setChannelType(channelTypes[0] || "");
-      setScheduledDate(null);
+      setScheduledDate(defaultDate);
       setNotes("");
       setScript("");
       setPendingVoiceFile(null);
@@ -1976,7 +1956,7 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
   const activePlatform = autoPlatform || platform;
   const ytId = activePlatform === "youtube" ? extractYoutubeId(urlInput) : null;
   const isValidUrl = urlInput.trim().length > 0;
-  const canSave = isValidUrl && title.trim() && channelType;
+  const canSave = isValidUrl && title.trim() && Boolean(scheduledDate);
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -1991,7 +1971,8 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
         url: urlInput.trim(),
         videoId: ytId || "",
         thumbnail: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "",
-        channelType,
+        // API still requires channelType; UI field removed — default / preserve on edit.
+        channelType: (isEdit && editTask?.channelType) || "Other",
         scheduledDate: scheduledDate || null,
         notes,
         script,
@@ -2033,7 +2014,7 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden">
+      <div className="relative w-full max-w-4xl rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">{isEdit ? "Edit Content" : "Add Content"}</h3>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">YouTube, Instagram, Facebook, or any website URL</p>
@@ -2092,118 +2073,82 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
               className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
             />
           </div>
-          {/* Content format */}
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
-            <div className="flex gap-1.5">
-              {FORMAT_OPTIONS.map((f) => {
-                const isSelected = Array.isArray(contentFormat) ? contentFormat.includes(f.value) : contentFormat === f.value;
-                return (
-                  <button
-                    key={f.value}
-                    type="button"
-                    onClick={() => {
-                      if (Array.isArray(contentFormat)) {
-                        if (isSelected) {
-                          setContentFormat(contentFormat.filter(format => format !== f.value));
+          {/* Format + Assignee (+ Date on desktop) — equal columns, controls fill width */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
+              <div className="flex gap-1.5 w-full">
+                {FORMAT_OPTIONS.map((f) => {
+                  const isSelected = Array.isArray(contentFormat) ? contentFormat.includes(f.value) : contentFormat === f.value;
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={() => {
+                        if (Array.isArray(contentFormat)) {
+                          if (isSelected) {
+                            setContentFormat(contentFormat.filter(format => format !== f.value));
+                          } else {
+                            setContentFormat([...contentFormat, f.value]);
+                          }
                         } else {
-                          setContentFormat([...contentFormat, f.value]);
+                          setContentFormat(isSelected ? [] : [f.value]);
                         }
-                      } else {
-                        // Handle legacy single selection
-                        setContentFormat(isSelected ? [] : [f.value]);
-                      }
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                      isSelected
-                        ? `${FORMAT_PILL[f.value]} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Select one, both, or none</p>
-          </div>
-          
-          {/* Assigned to */}
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
-            <div className="flex gap-1.5">
-              {ASSIGNED_OPTIONS.map((a) => {
-                const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
-                return (
-                  <button
-                    key={a.value}
-                    type="button"
-                    onClick={() => {
-                      if (Array.isArray(assignedTo)) {
-                        if (isSelected) {
-                          setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
-                        } else {
-                          setAssignedTo([...assignedTo, a.value]);
-                        }
-                      } else {
-                        // Handle legacy single selection
-                        setAssignedTo(isSelected ? [] : [a.value]);
-                      }
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                      isSelected
-                        ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {a.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Select one, both, or none</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Channel Type</label>
-              <select
-                value={channelType}
-                onChange={(e) => setChannelType(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-              >
-                {channelTypes.map((ct) => (
-                  <option key={ct} value={ct}>{ct}</option>
-                ))}
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400">Scheduled Date</label>
-                <div className="flex items-center gap-2">
-                  <span className={`text-[9px] font-black uppercase tracking-tighter transition-colors ${!scheduledDate ? "text-amber-600 dark:text-amber-400" : "text-gray-400"}`}>Backlog</span>
-                  <button
-                    type="button"
-                    onClick={() => setScheduledDate(scheduledDate ? null : new Date(Date.now() + 86_400_000).toISOString().split("T")[0])}
-                    className={`relative inline-flex h-[18px] w-[32px] flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${!scheduledDate ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]" : "bg-gray-200 dark:bg-gray-700"}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-[14px] w-[14px] transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${!scheduledDate ? "translate-x-[14px]" : "translate-x-0"}`}
-                    />
-                  </button>
-                </div>
+                      }}
+                      className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                        isSelected
+                          ? `${FORMAT_PILL[f.value]} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
+            </div>
+
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
+              <div className="flex gap-1.5 w-full">
+                {ASSIGNED_OPTIONS.map((a) => {
+                  const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
+                  return (
+                    <button
+                      key={a.value}
+                      type="button"
+                      onClick={() => {
+                        if (Array.isArray(assignedTo)) {
+                          if (isSelected) {
+                            setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
+                          } else {
+                            setAssignedTo([...assignedTo, a.value]);
+                          }
+                        } else {
+                          setAssignedTo(isSelected ? [] : [a.value]);
+                        }
+                      }}
+                      className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
+                        isSelected
+                          ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {a.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="col-span-2 md:col-span-1 min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Scheduled Date</label>
               <input
                 type="date"
                 value={scheduledDate || ""}
-                onChange={(e) => setScheduledDate(e.target.value)}
-                className={`w-full px-3 py-2 rounded-lg border transition-all text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
-                  !scheduledDate 
-                    ? "bg-gray-50/50 dark:bg-gray-800/50 text-gray-400 border-gray-100 dark:border-gray-800 opacity-60" 
-                    : "bg-white dark:bg-gray-800 text-gray-900 dark:text-white border-gray-200 dark:border-gray-700"
-                }`}
+                onChange={(e) => setScheduledDate(e.target.value || null)}
+                required
+                className="w-full h-[38px] px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               />
             </div>
           </div>
@@ -2312,8 +2257,8 @@ function ContentModal({ open, onClose, onSaved, channelTypes, editTask }) {
               disabled={saving || !canSave}
               className="ml-auto px-4 py-1.5 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-xs font-semibold hover:bg-gray-800 dark:hover:bg-gray-100 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5"
             >
-              {saving ? <Loader2 size={12} className="animate-spin" /> : (isEdit ? <Pencil size={12} /> : (scheduledDate ? <Plus size={12} /> : <ListChecks size={12} />))}
-              {isEdit ? "Update Content" : (scheduledDate ? "Schedule Task" : "Add to Backlog")}
+              {saving ? <Loader2 size={12} className="animate-spin" /> : (isEdit ? <Pencil size={12} /> : <Plus size={12} />)}
+              {isEdit ? "Update Content" : "Schedule Task"}
             </button>
           </div>
         </div>
@@ -2332,13 +2277,10 @@ export default function ProductionHub() {
   } = usePlannerCategories();
   const [categoriesModalOpen, setCategoriesModalOpen] = useState(false);
   const [datedTasks, setDatedTasks] = useState([]);
-  const [backlogTasks, setBacklogTasks] = useState([]);
   const [completedTasks, setCompletedTasks] = useState([]);
   const [boardStats, setBoardStats] = useState(null);
-  const [backlogLoaded, setBacklogLoaded] = useState(false);
   const [completedLoaded, setCompletedLoaded] = useState(false);
   const [tabBusy, setTabBusy] = useState(false);
-  const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [previewThumbUrl, setPreviewThumbUrl] = useState(null);
   const [detailModalTask, setDetailModalTask] = useState(null);
@@ -2518,9 +2460,9 @@ export default function ProductionHub() {
 
   const activePlayingTask = useMemo(() => {
     if (!playingTaskId) return null;
-    const allTasks = [...datedTasks, ...backlogTasks, ...completedTasks];
+    const allTasks = [...datedTasks, ...completedTasks];
     return allTasks.find((t) => String(t._id) === playingTaskId);
-  }, [datedTasks, backlogTasks, completedTasks, playingTaskId]);
+  }, [datedTasks, completedTasks, playingTaskId]);
 
   const formatTime = (sec) => {
     if (Number.isNaN(sec) || sec === Infinity) return "0:00";
@@ -2534,19 +2476,15 @@ export default function ProductionHub() {
   const loadInitialBoard = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsRes, datedRes, typesRes, completedRes] = await Promise.all([
+      // Schedule only on first paint — completed loads when that tab opens.
+      const [statsRes, datedRes] = await Promise.all([
         api.get("/video-tasks/stats"),
         api.get("/video-tasks?bucket=schedule"),
-        api.get("/competitor-types"),
-        api.get("/video-tasks?bucket=completed"),
       ]);
       setBoardStats(statsRes.data);
       setDatedTasks(datedRes.data);
-      setTypes(typesRes.data);
-      setCompletedTasks(completedRes.data);
-      setCompletedLoaded(true);
-      setBacklogLoaded(false);
-      setBacklogTasks([]);
+      setCompletedTasks([]);
+      setCompletedLoaded(false);
     } catch {
       toast.error("Failed to load board");
     } finally {
@@ -2556,25 +2494,29 @@ export default function ProductionHub() {
 
   const refreshFullBoard = useCallback(async () => {
     setLoading(true);
-    setBacklogLoaded(false);
-    setBacklogTasks([]);
     try {
-      const [statsRes, datedRes, typesRes, completedRes] = await Promise.all([
+      const promises = [
         api.get("/video-tasks/stats"),
         api.get("/video-tasks?bucket=schedule"),
-        api.get("/competitor-types"),
-        api.get("/video-tasks?bucket=completed"),
-      ]);
-      setBoardStats(statsRes.data);
-      setDatedTasks(datedRes.data);
-      setTypes(typesRes.data);
-      setCompletedTasks(completedRes.data);
-      setCompletedLoaded(true);
+      ];
+      let completedIndex = -1;
 
-      if (viewMode === "backlog") {
-        const { data } = await api.get("/video-tasks?bucket=backlog");
-        setBacklogTasks(data);
-        setBacklogLoaded(true);
+      if (viewMode === "completed") {
+        promises.push(api.get("/video-tasks?bucket=completed"));
+        completedIndex = promises.length - 1;
+      }
+
+      const results = await Promise.all(promises);
+      setBoardStats(results[0].data);
+      setDatedTasks(results[1].data);
+
+      if (viewMode !== "completed") {
+        // Drop stale completed payload so next tab open re-fetches.
+        setCompletedLoaded(false);
+        setCompletedTasks([]);
+      } else if (completedIndex !== -1) {
+        setCompletedTasks(results[completedIndex].data);
+        setCompletedLoaded(true);
       }
     } catch {
       toast.error("Failed to refresh board");
@@ -2590,22 +2532,7 @@ export default function ProductionHub() {
   useEffect(() => {
     let cancelled = false;
     async function loadTabData() {
-      if (viewMode === "backlog" && !backlogLoaded) {
-        setTabBusy(true);
-        try {
-          const { data } = await api.get("/video-tasks?bucket=backlog");
-          if (!cancelled) {
-            setBacklogTasks(data);
-            setBacklogLoaded(true);
-          }
-        } catch {
-          if (!cancelled) toast.error("Failed to load backlog");
-        } finally {
-          if (!cancelled) setTabBusy(false);
-        }
-        return;
-      }
-      if (viewMode === "completed") {
+      if (viewMode === "completed" && !completedLoaded) {
         setTabBusy(true);
         try {
           const { data } = await api.get("/video-tasks?bucket=completed");
@@ -2624,7 +2551,7 @@ export default function ProductionHub() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, backlogLoaded]);
+  }, [viewMode, completedLoaded]);
 
   const syncBoardAfterMutation = useCallback(async () => {
     try {
@@ -2632,24 +2559,18 @@ export default function ProductionHub() {
         api.get("/video-tasks/stats"),
         api.get("/video-tasks?bucket=schedule"),
       ];
-      let backlogIndex = -1;
       let completedIndex = -1;
 
-      if (backlogLoaded) {
-        promises.push(api.get("/video-tasks?bucket=backlog"));
-        backlogIndex = promises.length - 1;
+      if (completedLoaded) {
+        promises.push(api.get("/video-tasks?bucket=completed"));
+        completedIndex = promises.length - 1;
       }
-      promises.push(api.get("/video-tasks?bucket=completed"));
-      completedIndex = promises.length - 1;
 
       const results = await Promise.all(promises);
 
       setBoardStats(results[0].data);
       setDatedTasks(results[1].data);
 
-      if (backlogIndex !== -1) {
-        setBacklogTasks(results[backlogIndex].data);
-      }
       if (completedIndex !== -1) {
         setCompletedTasks(results[completedIndex].data);
         setCompletedLoaded(true);
@@ -2657,7 +2578,7 @@ export default function ProductionHub() {
     } catch {
       toast.error("Failed to refresh board");
     }
-  }, [backlogLoaded]);
+  }, [completedLoaded]);
 
   const handleMove = useCallback(async (id, newStatus) => {
     try {
@@ -2747,11 +2668,14 @@ export default function ProductionHub() {
 
 
   const handleDropTask = useCallback(async (taskId, newDate) => {
-    const dateVal = newDate === "no-date" ? null : newDate;
+    if (!newDate || newDate === "no-date") {
+      toast.error("Tasks must have a scheduled date");
+      return;
+    }
 
     try {
-      await api.put(`/video-tasks/${taskId}`, { scheduledDate: dateVal });
-      toast.success(`Moved to ${newDate === "no-date" ? "Backlog" : formatDateLabel(newDate).split('—')[0].trim()}`);
+      await api.put(`/video-tasks/${taskId}`, { scheduledDate: newDate });
+      toast.success(`Moved to ${formatDateLabel(newDate).split('—')[0].trim()}`);
       await syncBoardAfterMutation();
     } catch {
       toast.error("Failed to move task");
@@ -2856,7 +2780,6 @@ export default function ProductionHub() {
   }, [filterListBase, contentEditorFilter]);
 
   const filteredDated = useMemo(() => filterList(datedTasks), [filterList, datedTasks]);
-  const filteredBacklog = useMemo(() => filterList(backlogTasks), [filterList, backlogTasks]);
   const filteredCompleted = useMemo(() => filterList(completedTasks), [filterList, completedTasks]);
 
   const showScriptEditorFilter = viewMode === "schedule" || viewMode === "completed";
@@ -2883,9 +2806,8 @@ export default function ProductionHub() {
 
   const filtered = useMemo(() => {
     if (viewMode === "completed") return filteredCompleted;
-    if (viewMode === "backlog") return filteredBacklog;
     return filteredDated;
-  }, [viewMode, filteredCompleted, filteredBacklog, filteredDated]);
+  }, [viewMode, filteredCompleted, filteredDated]);
 
   const scheduleDateGroups = useMemo(() => {
     const active = filteredDated.filter(
@@ -2914,24 +2836,6 @@ export default function ProductionHub() {
       .sort((a, b) => a.localeCompare(b))
       .map((key) => ({ key, tasks: map[key] }));
   }, [filteredDated]);
-
-  const backlogGroups = useMemo(() => {
-    const list = filteredBacklog.filter(
-      (t) => t.status !== "completed" && (!t.scheduledDate || toDateKey(t.scheduledDate) === ""),
-    );
-    list.sort((a, b) => {
-      const aAss = (a.assignedTo && a.assignedTo.length > 0) ? a.assignedTo[0].toLowerCase() : "zzzz";
-      const bAss = (b.assignedTo && b.assignedTo.length > 0) ? b.assignedTo[0].toLowerCase() : "zzzz";
-      if (aAss !== bAss) return aAss.localeCompare(bAss);
-
-      const idA = a.customVideoId != null ? Number(a.customVideoId) : Infinity;
-      const idB = b.customVideoId != null ? Number(b.customVideoId) : Infinity;
-      if (idA !== idB) return idA - idB;
-
-      return STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
-    });
-    return [{ key: null, tasks: list }];
-  }, [filteredBacklog]);
 
   const completedDateGroups = useMemo(() => {
     const list = filteredCompleted.filter((t) => t.status === "completed");
@@ -2964,8 +2868,8 @@ export default function ProductionHub() {
   }, [filteredCompleted]);
 
   const allTasks = useMemo(
-    () => [...datedTasks, ...backlogTasks, ...completedTasks],
-    [datedTasks, backlogTasks, completedTasks],
+    () => [...datedTasks, ...completedTasks],
+    [datedTasks, completedTasks],
   );
 
   const uniqueTypes = useMemo(() => {
@@ -2973,84 +2877,41 @@ export default function ProductionHub() {
     return [...set].sort();
   }, [allTasks]);
 
-  const typeNames = useMemo(() => types.map((t) => t.name), [types]);
-
   const hasAnyTasks = stats.active > 0 || stats.completed > 0;
-  const showStatsRibbon = !loading && boardStats != null && hasAnyTasks;
 
   return (
     <AdminLayout title="Production Hub" titleInfo="Track & manage scheduled content" icon={LayoutDashboard} contentFit noPadding>
       <div className="flex flex-col h-full min-h-0 overflow-y-auto sm:overflow-hidden w-full gap-1.5 sm:gap-2 px-3 sm:px-4 pt-2 pb-4 custom-scrollbar">
 
-        {/* Stats & Search Ribbon */}
-        {showStatsRibbon && (
-          <div className="flex-shrink-0 flex items-center justify-between gap-4 px-3 py-1.5 bg-gray-50/50 dark:bg-gray-800/30 rounded-lg border border-gray-100/50 dark:border-gray-700/50">
-            <div className="flex items-center gap-3 sm:gap-4 md:gap-6 ml-1 min-w-0 shrink">
-              <StatCard icon={AlertTriangle} label="Overdue" count={stats.overdue} color="text-red-500" />
-              <StatCard icon={Calendar} label="Today" count={stats.today} color="text-blue-500" />
-              <StatCard icon={TrendingUp} label="Week" count={stats.thisWeek} color="text-amber-500" />
-              <StatCard icon={ListChecks} label="Backlog" count={stats.backlog} color="text-gray-500" />
-              <StatCard icon={CheckCircle2} label="Done" count={stats.completed} color="text-emerald-500" />
-            </div>
-
-            <div className="flex items-center gap-2 flex-grow max-w-xl ml-auto shrink-0 min-w-0">
-              <ScriptEditorFilterDropdown
-                visible={showScriptEditorFilter}
-                options={contentEditorOptions}
-                value={contentEditorFilter}
-                onChange={setContentEditorFilter}
-                open={showEditorDropdown}
-                onOpenChange={setShowEditorDropdown}
-                dropdownRef={editorDropdownRef}
-              />
-              <SearchInput
-                value={search}
-                onChange={setSearch}
-                placeholder="Search board..."
-                onClear={() => setSearch("")}
-              />
-              <button
-                onClick={refreshFullBoard}
-                disabled={loading}
-                className="p-1.5 rounded-lg bg-white/50 dark:bg-gray-700/50 border border-gray-200/50 dark:border-gray-600/50 text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-gray-700 transition-all shadow-sm active:scale-95 shrink-0"
-                title="Refresh board"
-              >
-                <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Unified Filter Section */}
-        <div className="flex-shrink-0 p-1 sm:p-1.5 z-30">
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 sm:gap-2 w-full">
-            <div className="flex items-center gap-2">
+        {/* Single-row toolbar: filters + search + actions */}
+        <div className="flex-shrink-0 z-30">
+          <div className="flex flex-wrap xl:flex-nowrap items-center gap-x-2 gap-y-1.5 w-full">
+            <div className="flex items-center gap-1.5 shrink-0">
               <FilterLabel icon={Filter}>View:</FilterLabel>
               <FilterSegment
                 options={[
                   { value: "schedule", label: "Schedule", count: stats.scheduled },
-                  { value: "completed", label: "Completed", count: stats.completed },
-                  { value: "backlog", label: "Backlog", count: stats.backlog }
+                  { value: "completed", label: "Completed" },
                 ]}
                 value={viewMode}
                 onChange={setViewMode}
                 variant="success"
               />
             </div>
-            
-            <span className="hidden lg:block w-px h-4 bg-gray-200 dark:bg-gray-700 mx-1" />
-            
-            <div className="flex items-center gap-2 relative" ref={typeDropdownRef}>
+
+            <span className="hidden xl:block w-px h-4 bg-gray-200 dark:bg-gray-700 shrink-0" />
+
+            <div className="flex items-center gap-1.5 relative shrink-0" ref={typeDropdownRef}>
               <FilterLabel icon={LayoutDashboard}>Type:</FilterLabel>
               <button
                 onClick={() => setShowTypeDropdown(!showTypeDropdown)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all ${
                   activeType !== "all"
                     ? "bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 shadow-sm"
                     : "bg-white/60 dark:bg-gray-800/60 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-800"
                 }`}
               >
-                <span className="truncate max-w-[100px] sm:max-w-[140px]">
+                <span className="truncate max-w-[90px] sm:max-w-[120px]">
                   {activeType === "all" ? "All Taxonomies" : activeType}
                 </span>
                 <ChevronDown size={14} className={`text-gray-400 transition-transform duration-200 ${showTypeDropdown ? "rotate-180" : ""}`} />
@@ -3061,8 +2922,8 @@ export default function ProductionHub() {
                   <button
                     onClick={() => { setActiveType("all"); setShowTypeDropdown(false); }}
                     className={`w-full flex items-center justify-between px-4 py-2 text-[11px] font-bold transition-colors ${
-                      activeType === "all" 
-                        ? "bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400" 
+                      activeType === "all"
+                        ? "bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400"
                         : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50"
                     }`}
                   >
@@ -3078,8 +2939,8 @@ export default function ProductionHub() {
                           key={ct}
                           onClick={() => { setActiveType(ct); setShowTypeDropdown(false); }}
                           className={`w-full flex items-center justify-between px-4 py-2 text-[11px] font-bold transition-colors ${
-                            activeType === ct 
-                              ? "bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400" 
+                            activeType === ct
+                              ? "bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400"
                               : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50"
                           }`}
                         >
@@ -3093,25 +2954,55 @@ export default function ProductionHub() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 md:ml-auto">
+            {!loading && hasAnyTasks && (
+              <>
+                <span className="hidden xl:block w-px h-4 bg-gray-200 dark:bg-gray-700 shrink-0" />
+                <ScriptEditorFilterDropdown
+                  visible={showScriptEditorFilter}
+                  options={contentEditorOptions}
+                  value={contentEditorFilter}
+                  onChange={setContentEditorFilter}
+                  open={showEditorDropdown}
+                  onOpenChange={setShowEditorDropdown}
+                  dropdownRef={editorDropdownRef}
+                />
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search board..."
+                  onClear={() => setSearch("")}
+                  className="min-w-[120px] max-w-[180px] xl:max-w-[220px]"
+                />
+                <button
+                  onClick={refreshFullBoard}
+                  disabled={loading}
+                  className="p-1.5 rounded-xl bg-white/80 dark:bg-gray-800/80 border border-gray-200/60 dark:border-gray-700/60 text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 transition-all shadow-sm active:scale-95 shrink-0"
+                  title="Refresh board"
+                >
+                  <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+                </button>
+              </>
+            )}
+
+            <div className="flex items-center gap-1.5 ml-auto shrink-0">
               <ManageCategoriesButton
                 categories={plannerCategories}
                 onClick={() => setCategoriesModalOpen(true)}
               />
               <button
                 onClick={() => { setEditTask(null); setShowModal(true); }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-tight text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-500/25 active:scale-95 border border-white/10"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black uppercase tracking-tight text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 transition-all shadow-lg shadow-blue-500/25 active:scale-95 border border-white/10"
               >
-                <Plus size={16} className="drop-shadow-sm" />
-                <span>Add Content</span>
+                <Plus size={14} className="drop-shadow-sm" />
+                <span className="hidden sm:inline">Add Content</span>
               </button>
-              
+
               <button
                 onClick={() => exportToCsv(filtered)}
-                className="p-2 rounded-xl text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 bg-white/80 dark:bg-gray-800/80 border border-gray-200/60 dark:border-gray-700/60 transition-all hover:border-blue-300 dark:hover:border-blue-700 shadow-sm active:scale-95"
+                className="p-1.5 rounded-xl text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 bg-white/80 dark:bg-gray-800/80 border border-gray-200/60 dark:border-gray-700/60 transition-all hover:border-blue-300 dark:hover:border-blue-700 shadow-sm active:scale-95"
                 title="Export to CSV"
               >
-                <Download size={16} />
+                <Download size={14} />
               </button>
             </div>
           </div>
@@ -3147,7 +3038,7 @@ export default function ProductionHub() {
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <CheckCircle2 size={32} className="text-emerald-400 mb-3" />
                 <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">No scheduled tasks!</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Check the Backlog for unscheduled work.</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Add content or schedule from Trending Hub.</p>
               </div>
             ) : (
               scheduleDateGroups.map((g) => (
@@ -3172,46 +3063,6 @@ export default function ProductionHub() {
                   onDeleteDateVoiceOvers={handleOpenDeleteDateVoiceOvers}
                   deletingDateVoiceOversKey={deletingDateVoiceOversKey}
                   showDeleteDateVoiceOvers={false}
-                  categories={plannerCategories}
-                  onCategoriesUpdated={refreshPlannerCategories}
-                />
-              ))
-            )}
-          </div>
-        ) : viewMode === "backlog" ? (
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-1 pb-20 sm:pb-2 custom-scrollbar">
-            {tabBusy && !backlogLoaded ? (
-              <div className="flex flex-col items-center justify-center py-24 gap-3">
-                <Loader2 size={28} className="animate-spin text-blue-500" />
-                <p className="text-sm text-gray-500 dark:text-gray-400">Loading backlog…</p>
-              </div>
-            ) : backlogGroups[0].tasks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 text-center">
-                <ListChecks size={32} className="text-gray-300 mb-3" />
-                <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">Backlog is empty</p>
-              </div>
-            ) : (
-              backlogGroups.map((g) => (
-                <DateGroup
-                  key={g.key}
-                  dateKey={null}
-                  tasks={g.tasks}
-                  onMove={handleMove}
-                  onDelete={handleDelete}
-                  onEdit={handleEdit}
-                  onPreview={handlePreview}
-                  onDropTask={handleDropTask}
-                  onPreviewThumbnail={handlePreviewThumbnail}
-                  onOpenDetail={setDetailModalTask}
-                  onDownloadVoiceOver={handleDownloadVoiceOver}
-                  voiceOverDownloadingIds={voiceOverDownloadingIds}
-                  defaultOpen={true}
-                  playingTaskId={playingTaskId}
-                  audioPlaying={audioPlaying}
-                  audioLoading={audioLoading}
-                  onPlayToggle={handleTogglePlay}
-                  onDeleteDateVoiceOvers={handleOpenDeleteDateVoiceOvers}
-                  deletingDateVoiceOversKey={deletingDateVoiceOversKey}
                   categories={plannerCategories}
                   onCategoriesUpdated={refreshPlannerCategories}
                 />
@@ -3302,7 +3153,6 @@ export default function ProductionHub() {
         open={showModal}
         onClose={handleModalClose}
         onSaved={syncBoardAfterMutation}
-        channelTypes={typeNames}
         editTask={editTask}
       />
       

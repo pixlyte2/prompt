@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Moon, Sun, X, ChevronLeft, ChevronRight, ScrollText, Loader2 } from "lucide-react";
+import { Moon, Sun, X, ChevronLeft, ChevronRight } from "lucide-react";
 import LogoutButton from "./LogoutButton";
 import CreatorAILogo from "./CreatorAILogo";
 import { useDarkMode } from "../contexts/DarkModeContext";
-import api from "../services/api";
-import { countTomorrowScriptsReady } from "../utils/videoTaskSchedule";
 
 const navIconClass =
   "flex-shrink-0 w-4 h-4 md:w-[18px] md:h-[18px] transition-colors duration-200";
@@ -77,101 +75,6 @@ function SidebarLinkList({ menu, onLinkClick, isCollapsed }) {
   );
 }
 
-function TomorrowPipeline({ isCollapsed, onLinkClick }) {
-  const [readyCount, setReadyCount] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const { data } = await api.get("/video-tasks");
-        if (!cancelled) {
-          setReadyCount(countTomorrowScriptsReady(data));
-        }
-      } catch {
-        if (!cancelled) setReadyCount(0);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const label =
-    loading
-      ? "Loading tomorrow pipeline"
-      : readyCount > 0
-        ? `Tomorrow: ${readyCount} script${readyCount === 1 ? "" : "s"} ready`
-        : "No scripts for tomorrow";
-
-  const cardClass =
-    "block rounded-lg border border-slate-200/90 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-800/40 transition-colors hover:border-sky-300/80 dark:hover:border-sky-600/50 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900";
-
-  if (isCollapsed) {
-    return (
-      <Link
-        to="/admin"
-        onClick={() => onLinkClick?.()}
-        title={label}
-        aria-label={label}
-        className={`relative ${cardClass} p-2 md:p-2.5 flex justify-center`}
-      >
-        {loading ? (
-          <Loader2 className="w-4 h-4 md:w-[18px] md:h-[18px] animate-spin text-slate-400" aria-hidden />
-        ) : (
-          <ScrollText
-            className={`w-4 h-4 md:w-[18px] md:h-[18px] ${readyCount > 0 ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"}`}
-            aria-hidden
-          />
-        )}
-        {!loading && readyCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-0.5 flex items-center justify-center rounded-full bg-sky-600 dark:bg-sky-500 text-white text-[10px] font-bold leading-none">
-            {readyCount > 9 ? "9+" : readyCount}
-          </span>
-        )}
-      </Link>
-    );
-  }
-
-  return (
-    <Link
-      to="/admin"
-      onClick={() => onLinkClick?.()}
-      className={`${cardClass} px-2.5 md:px-3 py-2 md:py-2.5`}
-    >
-      <div className="flex items-start gap-2 md:gap-2.5 min-w-0">
-        {loading ? (
-          <Loader2 className="mt-0.5 flex-shrink-0 w-3.5 h-3.5 md:w-4 md:h-4 animate-spin text-slate-400" aria-hidden />
-        ) : (
-          <ScrollText
-            className={`mt-0.5 flex-shrink-0 w-3.5 h-3.5 md:w-4 md:h-4 ${readyCount > 0 ? "text-sky-600 dark:text-sky-400" : "text-slate-400 dark:text-slate-500"}`}
-            aria-hidden
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="text-[9px] md:text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Tomorrow pipeline
-          </p>
-          <p
-            className={`text-[11px] md:text-xs font-medium truncate ${
-              loading
-                ? "text-slate-400 dark:text-slate-500"
-                : readyCount > 0
-                  ? "text-sky-700 dark:text-sky-300"
-                  : "text-slate-500 dark:text-slate-400"
-            }`}
-          >
-            {loading ? "Checking schedule…" : readyCount > 0 ? `${readyCount} script${readyCount === 1 ? "" : "s"} ready` : "No scripts for tomorrow"}
-          </p>
-        </div>
-      </div>
-    </Link>
-  );
-}
-
 function SidebarCollapseControl({ isCollapsed, onToggleCollapse }) {
   if (!onToggleCollapse) return null;
   return (
@@ -193,12 +96,9 @@ function SidebarCollapseControl({ isCollapsed, onToggleCollapse }) {
   );
 }
 
-function SidebarBottomPanel({ isCollapsed, onToggleCollapse, showTomorrowPipeline, onLinkClick }) {
+function SidebarBottomPanel({ isCollapsed, onToggleCollapse }) {
   return (
     <div className="flex-shrink-0 px-3 md:px-4 pb-2 space-y-1.5 md:space-y-2 border-t border-gray-100 dark:border-gray-800 pt-2 md:pt-3">
-      {showTomorrowPipeline && (
-        <TomorrowPipeline isCollapsed={isCollapsed} onLinkClick={onLinkClick} />
-      )}
       <SidebarCollapseControl isCollapsed={isCollapsed} onToggleCollapse={onToggleCollapse} />
     </div>
   );
@@ -249,7 +149,6 @@ export default function Sidebar({
   onCloseMobile,
   isCollapsed,
   onToggleCollapse,
-  showTomorrowPipeline = false,
 }) {
   const location = useLocation();
   useEffect(() => {
@@ -292,7 +191,6 @@ export default function Sidebar({
           <SidebarBottomPanel
             isCollapsed={isCollapsed}
             onToggleCollapse={onToggleCollapse}
-            showTomorrowPipeline={showTomorrowPipeline}
           />
           <SidebarFooter onLinkClick={undefined} isCollapsed={isCollapsed} />
         </div>
@@ -328,11 +226,7 @@ export default function Sidebar({
             </div>
             <div className="flex flex-1 flex-col min-h-0">
               <SidebarLinkList menu={menu} onLinkClick={onCloseMobile} isCollapsed={false} />
-              <SidebarBottomPanel
-                isCollapsed={false}
-                showTomorrowPipeline={showTomorrowPipeline}
-                onLinkClick={onCloseMobile}
-              />
+              <SidebarBottomPanel isCollapsed={false} />
               <SidebarFooter onLinkClick={onCloseMobile} isCollapsed={false} />
             </div>
           </aside>

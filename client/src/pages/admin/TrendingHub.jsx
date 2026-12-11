@@ -33,7 +33,6 @@ import {
   Filter,
   Layers,
   AlertTriangle,
-  ListChecks,
   Video,
   Sparkles,
   Tag,
@@ -726,7 +725,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
   if (!video) return null;
 
   const videoUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
-  const canSave = title.trim() && channelType && (scheduledDate || !scheduledDate); // Backlog allows no date
+  const canSave = Boolean(title.trim() && channelType && scheduledDate);
   const scriptWordCount = countWords(script);
 
   const handleSave = async () => {
@@ -783,7 +782,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
     <>
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md buffer-card shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div className="relative w-full max-w-4xl buffer-card shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-900/30 flex-shrink-0">
           <h3 className="text-sm font-bold text-gray-900 dark:text-white">Add to Board</h3>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">Schedule this video for content creation</p>
@@ -802,6 +801,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
               </p>
               <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
                 {video.channelName} • {video.viewsText || formatViews(video.views)}
+                {channelType ? ` • ${channelType}` : ""}
               </p>
             </div>
           </div>
@@ -842,109 +842,82 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
             />
           </div>
 
-          {/* Content format */}
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
-            <div className="flex gap-1.5">
-              {FORMAT_OPTIONS.map((f) => {
-                const isSelected = Array.isArray(contentFormat) ? contentFormat.includes(f.value) : contentFormat === f.value;
-                return (
-                  <button
-                    key={f.value}
-                    type="button"
-                    onClick={() => {
-                      if (Array.isArray(contentFormat)) {
-                        if (isSelected) {
-                          setContentFormat(contentFormat.filter(format => format !== f.value));
+          {/* Format + Assignee (+ Date on desktop) — matches Production Hub Add Content */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
+              <div className="flex gap-1.5 w-full">
+                {FORMAT_OPTIONS.map((f) => {
+                  const isSelected = Array.isArray(contentFormat) ? contentFormat.includes(f.value) : contentFormat === f.value;
+                  return (
+                    <button
+                      key={f.value}
+                      type="button"
+                      onClick={() => {
+                        if (Array.isArray(contentFormat)) {
+                          if (isSelected) {
+                            setContentFormat(contentFormat.filter(format => format !== f.value));
+                          } else {
+                            setContentFormat([...contentFormat, f.value]);
+                          }
                         } else {
-                          setContentFormat([...contentFormat, f.value]);
+                          setContentFormat(isSelected ? [] : [f.value]);
                         }
-                      } else {
-                        // Handle legacy single selection
-                        setContentFormat(isSelected ? [] : [f.value]);
-                      }
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                      isSelected
-                        ? `${FORMAT_PILL[f.value]} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Select one, both, or none</p>
-          </div>
-
-          {/* Assigned to */}
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
-            <div className="flex gap-1.5">
-              {ASSIGNED_OPTIONS.map((a) => {
-                const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
-                return (
-                  <button
-                    key={a.value}
-                    type="button"
-                    onClick={() => {
-                      if (Array.isArray(assignedTo)) {
-                        if (isSelected) {
-                          setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
-                        } else {
-                          setAssignedTo([...assignedTo, a.value]);
-                        }
-                      } else {
-                        // Handle legacy single selection
-                        setAssignedTo(isSelected ? [] : [a.value]);
-                      }
-                    }}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                      isSelected
-                        ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {a.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">Select one, both, or none</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Channel Type</label>
-              <div className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 text-sm text-gray-700 dark:text-gray-300">
-                {channelType}
+                      }}
+                      className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                        isSelected
+                          ? `${FORMAT_PILL[f.value]} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400">Scheduled Date</label>
-                <div className="flex items-center gap-2">
-                  <span className={`text-[9px] font-black uppercase tracking-tighter transition-colors ${!scheduledDate ? "text-amber-600 dark:text-amber-400" : "text-gray-400"}`}>Backlog</span>
-                  <button
-                    type="button"
-                    onClick={() => setScheduledDate(scheduledDate ? null : new Date(Date.now() + 86_400_000).toISOString().split("T")[0])}
-                    className={`relative inline-flex h-[18px] w-[32px] flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${!scheduledDate ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]" : "bg-gray-200 dark:bg-gray-700"}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-[14px] w-[14px] transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${!scheduledDate ? "translate-x-[14px]" : "translate-x-0"}`}
-                    />
-                  </button>
-                </div>
+
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
+              <div className="flex gap-1.5 w-full">
+                {ASSIGNED_OPTIONS.map((a) => {
+                  const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
+                  return (
+                    <button
+                      key={a.value}
+                      type="button"
+                      onClick={() => {
+                        if (Array.isArray(assignedTo)) {
+                          if (isSelected) {
+                            setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
+                          } else {
+                            setAssignedTo([...assignedTo, a.value]);
+                          }
+                        } else {
+                          setAssignedTo(isSelected ? [] : [a.value]);
+                        }
+                      }}
+                      className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
+                        isSelected
+                          ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {a.label}
+                    </button>
+                  );
+                })}
               </div>
+            </div>
+
+            <div className="col-span-2 md:col-span-1 min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Scheduled Date</label>
               <input
                 type="date"
                 value={scheduledDate || ""}
-                onChange={(e) => setScheduledDate(e.target.value)}
-                className={`w-full buffer-input text-sm ${
-                  !scheduledDate ? "opacity-60 cursor-not-allowed" : ""
-                }`}
+                onChange={(e) => setScheduledDate(e.target.value || null)}
+                required
+                className="w-full h-[38px] buffer-input text-sm"
               />
             </div>
           </div>
@@ -1001,8 +974,8 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
               disabled={saving || !canSave}
               className="ml-auto buffer-button-primary text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
             >
-              {saving ? <Loader2 size={12} className="animate-spin" /> : (scheduledDate ? <Plus size={12} /> : <ListChecks size={12} />)}
-              {scheduledDate ? "Schedule Task" : "Add to Backlog"}
+              {saving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
+              Schedule Task
             </button>
           </div>
         </div>
