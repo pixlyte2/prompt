@@ -106,6 +106,7 @@ const startServer = async () => {
 
   // One-shot data migrations (idempotent on subsequent boots)
   await VideoTask.migrateLegacyAssignees();
+  await VideoTask.migrateAssigneeSlugsToUsers();
   await VideoTask.initializeCustomVideoIds();
   await VideoTask.migrateVoiceOverExpiry();
   await ChannelPlan.initializePlanIds();

@@ -21,18 +21,18 @@ function handleVoiceOverUpload(req, res, next) {
   });
 }
 
-const adminOnly = allowRoles("admin");
-const adminOrVoiceOver = allowRoles("admin", "voice_over", "voice_over_training");
+const adminOrContent = allowRoles("admin", "content_manager");
+const adminOrVoiceOver = allowRoles("admin", "content_manager", "voice_over", "voice_over_training");
 
-router.get("/stats", protect, adminOnly, ctrl.getTaskStats);
+router.get("/stats", protect, adminOrContent, ctrl.getTaskStats);
 router.get("/", protect, adminOrVoiceOver, ctrl.getTasks);
-router.post("/", protect, adminOnly, ctrl.createTask);
-router.delete("/bulk", protect, adminOnly, ctrl.deleteManyTasks);
+router.post("/", protect, adminOrContent, ctrl.createTask);
+router.delete("/bulk", protect, adminOrContent, ctrl.deleteManyTasks);
 router.post("/cron/purge-voice-overs", ctrl.purgeExpiredVoiceOversCron);
 router.get("/:id/voice-over", protect, adminOrVoiceOver, ctrl.downloadVoiceOver);
 router.post("/:id/voice-over", protect, adminOrVoiceOver, handleVoiceOverUpload, ctrl.uploadVoiceOver);
 router.delete("/:id/voice-over", protect, adminOrVoiceOver, ctrl.deleteVoiceOver);
 router.put("/:id", protect, adminOrVoiceOver, ctrl.updateTask);
-router.delete("/:id", protect, adminOnly, ctrl.deleteTask);
+router.delete("/:id", protect, adminOrContent, ctrl.deleteTask);
 
 module.exports = router;

@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import api from "../utils/api";
 import { toDateKey } from "../utils/videoTaskSchedule";
+import { getAssigneeDisplayName, getAssigneeStyleKey } from "../utils/videoTaskAssignees";
+import { useContentManagers } from "../hooks/useContentManagers";
 
 const WORK_DAYS = 6;
 const PANEL_EXPANDED = "w-[clamp(195px,18.75vw,315px)]";
@@ -75,15 +77,25 @@ function getWeekDays() {
 
 function getAssigneeMeta(name) {
   const key = String(name).toLowerCase();
-  if (ASSIGNEE_META[key]) return ASSIGNEE_META[key];
-  return {
+  if (key === "unassigned") {
+    return {
+      dot: "bg-amber-400",
+      bar: "bg-amber-500",
+      text: "text-amber-600 dark:text-amber-400",
+      pill: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
+      softBg: "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-800/40",
+      label: "Unassigned",
+    };
+  }
+  const style = getAssigneeStyleKey(name);
+  const base = ASSIGNEE_META[style] || {
     dot: "bg-blue-400",
     bar: "bg-blue-500",
     text: "text-blue-600 dark:text-blue-300",
     pill: "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300",
     softBg: "bg-gray-50 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700",
-    label: key.charAt(0).toUpperCase() + key.slice(1),
   };
+  return { ...base, label: getAssigneeDisplayName(name) };
 }
 
 function accumulateTaskCounts(bucket, task) {
@@ -133,21 +145,11 @@ function buildWeekOverview(tasks, weekDays) {
     });
   });
 
-  const assigneeOrder = ["mahalakshmi", "maha", "pooja"];
-  const seen = new Set();
-  const assignees = [];
-
-  assigneeOrder.forEach((key) => {
-    const match = Object.keys(weekTotal).find((n) => n.toLowerCase() === key);
-    if (match && !seen.has(match)) {
-      seen.add(match);
-      assignees.push(match);
-    }
+  const assignees = Object.keys(weekTotal).sort((a, b) => {
+    if (a === "Unassigned") return 1;
+    if (b === "Unassigned") return -1;
+    return getAssigneeDisplayName(a).localeCompare(getAssigneeDisplayName(b), undefined, { sensitivity: "base" });
   });
-  Object.keys(weekTotal)
-    .filter((n) => !seen.has(n))
-    .sort((a, b) => a.localeCompare(b))
-    .forEach((n) => assignees.push(n));
 
   const weekTaskTotal = Object.values(weekTotal).reduce((s, c) => s + (c?.count || 0), 0);
 
@@ -276,17 +278,16 @@ function buildDayDailySummary(dayCounts) {
 function getAssigneeDotColor(name) {
   const key = String(name).toLowerCase();
   if (key === "unassigned") return "bg-amber-400";
-  if (key === "pooja") return "bg-pink-400";
-  if (key === "mahalakshmi" || key === "maha") return "bg-purple-400";
+  const style = getAssigneeStyleKey(name);
+  if (style === "pooja") return "bg-pink-400";
+  if (style === "mahalakshmi") return "bg-purple-400";
   return "bg-blue-400";
 }
 
 function getAssigneeTextColor(name) {
   const key = String(name).toLowerCase();
   if (key === "unassigned") return "text-amber-600 dark:text-amber-400";
-  const meta = ASSIGNEE_META[key];
-  if (meta) return meta.text;
-  return "text-gray-700 dark:text-gray-300";
+  return getAssigneeMeta(name).text || "text-gray-700 dark:text-gray-300";
 }
 
 function AssigneePill({ name, counts, wide = false }) {
@@ -430,6 +431,7 @@ function WeekTotalsRow({ weekTotal, assignees, weekTaskTotal }) {
 }
 
 function WeekOverviewPanel({ isCollapsed, onToggleCollapse }) {
+  useContentManagers();
   const [tasks, setTasks] = useState(() =>
     weekOverviewTasksCache !== undefined ? weekOverviewTasksCache : [],
   );

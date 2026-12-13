@@ -28,14 +28,22 @@ const videoTaskSchema = new mongoose.Schema(
       },
       default: [],
     },
+    contentType: {
+      type: String,
+      enum: ["social", "news", ""],
+      default: "",
+    },
     assignedTo: {
       type: [String],
       validate: {
         validator: function(arr) {
-          const validAssignees = ["pooja", "mahalakshmi"];
-          return arr.every(assignee => validAssignees.includes(assignee));
+          return arr.every((assignee) => {
+            const value = String(assignee || "");
+            if (value === "pooja" || value === "mahalakshmi") return true;
+            return /^[a-f0-9]{24}$/i.test(value);
+          });
         },
-        message: 'assignedTo must contain only "pooja" or "mahalakshmi"'
+        message: "assignedTo must contain content manager ids",
       },
       default: [],
     },
@@ -110,6 +118,41 @@ videoTaskSchema.statics.migrateLegacyAssignees = async function migrateLegacyAss
     return result.modifiedCount || 0;
   } catch (err) {
     console.error("VideoTask assignee migration failed:", err.message);
+    return 0;
+  }
+};
+
+const ASSIGNEE_SLUG_EMAILS = {
+  pooja: "pixlyt.e2@gmail.com",
+  mahalakshmi: "mahalakshmi@gmail.com",
+};
+
+/** Map slug assignees (pooja / mahalakshmi) to User _ids. Covers scheduled and completed. */
+videoTaskSchema.statics.migrateAssigneeSlugsToUsers = async function migrateAssigneeSlugsToUsers() {
+  try {
+    const User = require("./user");
+    let total = 0;
+    for (const [slug, email] of Object.entries(ASSIGNEE_SLUG_EMAILS)) {
+      const user = await User.findOne({ email: new RegExp(`^${email.replace(/\./g, "\\.")}$`, "i") }).select("_id");
+      if (!user) {
+        console.warn(`⚠️ Assignee migration: no user for ${email}; leaving slug '${slug}'`);
+        continue;
+      }
+      const id = String(user._id);
+      const result = await this.updateMany(
+        { assignedTo: slug },
+        { $set: { "assignedTo.$[legacy]": id } },
+        { arrayFilters: [{ legacy: slug }] }
+      );
+      const n = result.modifiedCount || 0;
+      if (n > 0) {
+        console.log(`🔁 VideoTask migration: '${slug}' → ${email} on ${n} task(s)`);
+      }
+      total += n;
+    }
+    return total;
+  } catch (err) {
+    console.error("VideoTask assignee-to-user migration failed:", err.message);
     return 0;
   }
 };

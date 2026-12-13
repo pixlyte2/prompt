@@ -28,6 +28,9 @@ import {
   CalendarDays,
   Pencil,
   AlertTriangle,
+  Copy,
+  Check,
+  ScrollText,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 import PageTabBar from "../../components/PageTabBar";
@@ -184,6 +187,164 @@ function downloadScriptTxt(task, dateKey) {
   a.remove();
   URL.revokeObjectURL(url);
   toast.success("Script downloaded");
+}
+
+const SCRIPT_EXTRACT_SEPARATOR = "\n\n---\n\n";
+
+/** Build ID + script blocks for all scheduled tasks that have a script. */
+function buildScheduledScriptsExtract(tasks) {
+  const withScripts = (Array.isArray(tasks) ? tasks : [])
+    .filter((t) => hasScript(t) && t.scheduledDate && toDateKey(t.scheduledDate))
+    .slice()
+    .sort((a, b) => {
+      const da = toDateKey(a.scheduledDate);
+      const db = toDateKey(b.scheduledDate);
+      if (da !== db) return da.localeCompare(db);
+      return sortVoiceOverTasksForDisplay(a, b);
+    });
+
+  const blocks = withScripts.map((t) => {
+    const id = t.customVideoId != null ? String(t.customVideoId) : "—";
+    const script = String(t.script ?? "").trim();
+    return `${id}\n${script}`;
+  });
+
+  return {
+    text: blocks.join(SCRIPT_EXTRACT_SEPARATOR),
+    count: blocks.length,
+  };
+}
+
+function downloadTextFile(filename, text) {
+  const blob = new Blob(["\uFEFF" + text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function ExtractScheduledScriptsModal({ open, text, count, onClose }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) setCopied(false);
+  }, [open]);
+
+  if (!open) return null;
+
+  const handleCopy = async () => {
+    if (!text) {
+      toast.error("Nothing to copy");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success("All scripts copied");
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      toast.error("Copy failed");
+    }
+  };
+
+  const handleDownload = () => {
+    if (!text) {
+      toast.error("Nothing to download");
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(`scheduled-scripts-${stamp}.txt`, text);
+    toast.success("Scripts downloaded");
+  };
+
+  return (
+    <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
+        onClick={onClose}
+        aria-label="Close"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="extract-scripts-title"
+        className="relative z-10 w-full sm:max-w-2xl max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden"
+      >
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
+          <div className="min-w-0">
+            <h2 id="extract-scripts-title" className="text-sm font-black uppercase tracking-wider text-gray-800 dark:text-gray-200">
+              Extract scheduled scripts
+            </h2>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+              {count} script{count === 1 ? "" : "s"} · ID + script · separated by ---
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+            aria-label="Close"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-[15rem] overflow-y-auto bg-gray-50/55 dark:bg-gray-950/40 px-5 py-4">
+          {count === 0 ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-10">
+              No scheduled tasks with scripts to extract.
+            </p>
+          ) : (
+            <pre className="whitespace-pre-wrap break-words text-xs sm:text-sm text-gray-800 dark:text-gray-200 font-mono leading-relaxed">
+              {text}
+            </pre>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex-shrink-0">
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={count === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition-colors"
+          >
+            {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+            {copied ? "Copied" : "Copy all"}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownload}
+            disabled={count === 0}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-40 transition-colors"
+          >
+            <Download size={13} />
+            Download .txt
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-auto px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PlatformIcon({ platform, size = 14 }) {
@@ -1029,6 +1190,7 @@ export default function VoiceOver() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [filterDate, setFilterDate] = useState("");
+  const [extractModalOpen, setExtractModalOpen] = useState(false);
 
   // Custom Audio Player State
   const audioRef = useRef(null);
@@ -1286,6 +1448,11 @@ export default function VoiceOver() {
 
   const todayKey = toDateKey(new Date());
 
+  const scheduledScriptsExtract = useMemo(
+    () => buildScheduledScriptsExtract(scheduleTasks),
+    [scheduleTasks]
+  );
+
   // Find active playing task details
   const activePlayingTask = useMemo(() => {
     return scheduleTasks.find((t) => String(t._id) === playingTaskId);
@@ -1405,6 +1572,16 @@ export default function VoiceOver() {
             </div>
             
             <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 mx-0.5 sm:mx-1 shrink-0" />
+
+            <button
+              type="button"
+              onClick={() => setExtractModalOpen(true)}
+              className="inline-flex h-7 sm:h-8 items-center justify-center gap-1.5 px-2 sm:px-2.5 rounded-md sm:rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 hover:bg-gray-55 dark:hover:bg-gray-800 transition-colors shrink-0"
+              title="Extract all scheduled scripts"
+            >
+              <ScrollText size={12} />
+              <span className="hidden sm:inline text-[11px] sm:text-xs font-bold">Extract</span>
+            </button>
 
             <button
               type="button"
@@ -1606,6 +1783,13 @@ export default function VoiceOver() {
           </div>
         </div>
       )}
+
+      <ExtractScheduledScriptsModal
+        open={extractModalOpen}
+        text={scheduledScriptsExtract.text}
+        count={scheduledScriptsExtract.count}
+        onClose={() => setExtractModalOpen(false)}
+      />
       </div>
     </AdminLayout>
   );

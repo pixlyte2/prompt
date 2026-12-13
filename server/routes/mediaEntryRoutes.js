@@ -12,9 +12,9 @@ const allowRoles  = require("../middleware/roleMiddleware");
 const router = express.Router();
 
 router.get("/",              protect,                       getEntries);
-router.post("/",             protect, allowRoles("admin"),  createEntry);
-router.put("/reorder",       protect, allowRoles("admin"),  reorderEntries);
-router.put("/:id",           protect, allowRoles("admin"),  updateEntry);
-router.delete("/:id",        protect, allowRoles("admin"),  deleteEntry);
+router.post("/",             protect, allowRoles("admin", "content_manager"),  createEntry);
+router.put("/reorder",       protect, allowRoles("admin", "content_manager"),  reorderEntries);
+router.put("/:id",           protect, allowRoles("admin", "content_manager"),  updateEntry);
+router.delete("/:id",        protect, allowRoles("admin", "content_manager"),  deleteEntry);
 
 module.exports = router;

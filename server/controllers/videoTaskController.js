@@ -19,6 +19,50 @@ const {
   purgeExpiredVoiceOvers,
 } = require("../utils/voiceOverCleanup");
 
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
+function normalizeContentType(value) {
+  const v = String(value || "").trim().toLowerCase();
+  if (v === "social" || v === "news") return v;
+  return "";
+}
+
+function requireContentType(value) {
+  const v = normalizeContentType(value);
+  if (!v) {
+    const error = new Error("Select content type: Social or News");
+    error.status = 400;
+    throw error;
+  }
+  return v;
+}
+
+async function normalizeAssignedTo(assignedTo, companyId) {
+  if (assignedTo === undefined) return undefined;
+  const raw = Array.isArray(assignedTo) ? assignedTo : [assignedTo];
+  const values = [...new Set(raw.map((v) => String(v || "").trim()).filter(Boolean))];
+  if (values.length === 0) return [];
+  if (values.some((v) => !OBJECT_ID_RE.test(v))) {
+    const error = new Error("assignedTo must be content manager user ids");
+    error.status = 400;
+    throw error;
+  }
+  const users = await User.find({
+    _id: { $in: values },
+    companyId,
+    role: "content_manager",
+    active: { $ne: false },
+  })
+    .select("_id")
+    .lean();
+  if (users.length !== values.length) {
+    const error = new Error("One or more assignees are not active content managers");
+    error.status = 400;
+    throw error;
+  }
+  return values;
+}
+
 async function stampContentModifier(task, userId) {
   if (!userId) return;
   task.contentModifiedBy = userId;
@@ -272,7 +316,7 @@ exports.createTask = async (req, res) => {
     const {
       videoId, title, thumbnail, channelName, channelHandle,
       channelType, views, viewsText, duration, scheduledDate, notes, script,
-      platform, url, contentFormat, assignedTo,
+      platform, url, contentFormat, assignedTo, contentType,
     } = req.body;
 
     if (!title || !channelType) {
@@ -295,13 +339,16 @@ exports.createTask = async (req, res) => {
       }
     }
 
+    const normalizedAssignees = await normalizeAssignedTo(assignedTo || [], req.user.companyId);
+
     const task = await VideoTask.create({
       videoId: videoId || "",
       title, thumbnail, channelName, channelHandle,
       channelType, views, viewsText, duration,
       platform: platform || "youtube",
       contentFormat: contentFormat || [],
-      assignedTo: assignedTo || [],
+      contentType: requireContentType(contentType),
+      assignedTo: normalizedAssignees,
       url: url || "",
       scheduledDate: scheduledDate ? new Date(scheduledDate) : null,
       notes: notes || "",
@@ -311,7 +358,7 @@ exports.createTask = async (req, res) => {
     res.status(201).json(task);
   } catch (err) {
     console.error("createTask error:", err.message);
-    res.status(500).json({ message: "Failed to create task" });
+    res.status(err.status || 500).json({ message: err.message || "Failed to create task" });
   }
 };
 
@@ -360,7 +407,7 @@ exports.updateTask = async (req, res) => {
 
     const {
       status, scheduledDate, notes, script, title, url, videoId,
-      platform, contentFormat, assignedTo, channelType, channelName, channelHandle,
+      platform, contentFormat, assignedTo, contentType, channelType, channelName, channelHandle,
       thumbnail, views, viewsText, duration,
     } = req.body;
 
@@ -405,7 +452,10 @@ exports.updateTask = async (req, res) => {
     if (videoId !== undefined) task.videoId = videoId;
     if (platform !== undefined) task.platform = platform;
     if (contentFormat !== undefined) task.contentFormat = contentFormat;
-    if (assignedTo !== undefined) task.assignedTo = assignedTo;
+    if (contentType !== undefined) task.contentType = requireContentType(contentType);
+    if (assignedTo !== undefined) {
+      task.assignedTo = await normalizeAssignedTo(assignedTo, req.user.companyId);
+    }
     if (channelType !== undefined) task.channelType = channelType;
     if (channelName !== undefined) task.channelName = channelName;
     if (channelHandle !== undefined) task.channelHandle = channelHandle;
@@ -418,7 +468,7 @@ exports.updateTask = async (req, res) => {
     res.json(task);
   } catch (err) {
     console.error("updateTask error:", err.message);
-    res.status(500).json({ message: "Failed to update task" });
+    res.status(err.status || 500).json({ message: err.message || "Failed to update task" });
   }
 };
 

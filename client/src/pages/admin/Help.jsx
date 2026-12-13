@@ -25,8 +25,7 @@ export default function Help() {
       items: [
         "Overview: tap the stat tiles for Prompts, Users, or Prompt Types (counts come from the server).",
         "Channels are managed under Prompts → Channels (same data as the Channels count).",
-        "Delivery Monitor: today’s scheduled video tasks grouped by assignee (Pooja, Mahalakshmi), with workload-style counts.",
-        "Recent AI Chat activity: resume a session from a row, or open full history from the top bar clock icon.",
+        "Delivery Monitor: today’s scheduled video tasks grouped by assignee, with workload-style counts.",
       ],
     },
     {
@@ -35,7 +34,7 @@ export default function Help() {
       color: "text-blue-600",
       items: [
         "Invite and manage team accounts from the Users screen.",
-        "Roles: Admin (full console), Content Manager and Viewer (their own prompt libraries), Voice Over (Voice-over Schedule tab only), and Voice Over Training (VO Training tab only).",
+        "Roles: Admin (full console), Content Manager (prompts plus Production Hub, Trending Hub, Channel Planner, Link Vault, and Help), Viewer (prompt library only), Voice Over (Voice-over Schedule tab only), and Voice Over Training (VO Training tab only).",
         "Assign roles when adding or editing a user; limited roles use the same login page and only see their allowed areas.",
       ],
     },
@@ -76,7 +75,7 @@ export default function Help() {
       color: "text-blue-500",
       items: [
         "Task board grouped by scheduled date (plus backlog): Long/Short pills, platform, notes, script, and optional voice-over audio.",
-        "Each date group has assignee filter pills (Pooja, Mahalakshmi, Unassigned) with Long/Short counts—click to filter tasks in that group.",
+        "Each date group has assignee filter pills for Content Managers (Unassigned included) with Long/Short counts—click to filter tasks in that group.",
         "Tasks with a script show a word-count pill (e.g. 450w). Use Add Content to create or edit tasks, or push from Trending Hub Schedule.",
       ],
     },

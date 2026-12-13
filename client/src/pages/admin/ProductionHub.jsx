@@ -43,6 +43,8 @@ import CategoriesModal, { ManageCategoriesButton } from "../../components/Planne
 import { downloadVoiceOverFile, uploadVoiceOverFile, formatVoiceOverMaxSize, validateVoiceOverFileSize } from "../../utils/voiceOverDownload";
 import { VOICE_OVER_ACCEPT, isVoiceOverFileAllowed, voiceOverFileTypeHint } from "../../constants/voiceOverFileTypes";
 import { countWords } from "../../utils/aiPromptUtils";
+import { getAssigneeDisplayName, getAssigneePillClass, getAssigneeStyleKey, resolveAssigneeIds, assigneeCapsuleLabel } from "../../utils/videoTaskAssignees";
+import { useContentManagers } from "../../hooks/useContentManagers";
 
 // Shared UI Components
 function FilterChip({ active, onClick, children, count, variant = "default" }) {
@@ -305,15 +307,14 @@ const FORMAT_OPTIONS = [
   { value: "long", label: "Long" },
 ];
 
-const ASSIGNED_OPTIONS = [
-  { value: "pooja", label: "Pooja" },
-  { value: "mahalakshmi", label: "Mahalakshmi" },
+const CONTENT_TYPE_OPTIONS = [
+  { value: "social", label: "Social" },
+  { value: "news", label: "News" },
 ];
 
-const getAssigneeDisplayName = (key) => {
-  if (!key) return "";
-  const k = String(key).toLowerCase();
-  return k.charAt(0).toUpperCase() + k.slice(1);
+const CONTENT_TYPE_PILL = {
+  social: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300",
+  news: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
 };
 
 const taskMatchesAssigneeFilter = (task, filterKey) => {
@@ -370,6 +371,11 @@ const ASSIGNED_PILL = {
   mahalakshmi: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
 };
 
+function assignedPillClass(key) {
+  const style = getAssigneeStyleKey(key);
+  return ASSIGNED_PILL[style] || getAssigneePillClass(key);
+}
+
 const VIEWS_PILL =
   "bg-emerald-50 text-emerald-800 border border-emerald-200/80 dark:bg-emerald-900/30 dark:text-emerald-200 dark:border-emerald-800/50";
 
@@ -393,7 +399,7 @@ const DATE_GROUP_METRIC_PILL_WIDTH = "justify-center shrink-0 w-[1.75rem] tabula
 
 /** DateGroup header grid — fixed columns so pills/buttons align across all date rows. */
 const DATE_GROUP_HEADER_GRID =
-  "md:grid md:grid-cols-[14rem_auto_12rem_9rem_minmax(0,1fr)_auto] md:items-center md:gap-x-2";
+  "md:grid md:grid-cols-[14rem_auto_minmax(12rem,auto)_9rem_minmax(0,1fr)_auto] md:items-center md:gap-x-2";
 const DATE_GROUP_DATE_COL = "flex items-center gap-2 min-w-0 md:col-start-1";
 const DATE_GROUP_IN_PROGRESS_COL =
   "flex items-center shrink-0 md:col-start-2";
@@ -989,12 +995,21 @@ const TaskRow = memo(function TaskRow({
             {task.assignedTo.map((name) => (
               <span
                 key={name}
-                className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide border border-transparent shadow-sm min-h-[22px] sm:min-h-[26px] ${TASK_ROW_PILL_SIZES.assignee} ${ASSIGNED_PILL[name.toLowerCase()] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+                title={getAssigneeDisplayName(name)}
+                className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide border border-transparent shadow-sm min-h-[22px] sm:min-h-[26px] ${TASK_ROW_PILL_SIZES.assignee} ${assignedPillClass(name)}`}
               >
-                {getAssigneeDisplayName(name)}
+                {assigneeCapsuleLabel(name)}
               </span>
             ))}
           </div>
+        )}
+
+        {task.contentType && (CONTENT_TYPE_OPTIONS.some((o) => o.value === task.contentType)) && (
+          <span
+            className={`inline-flex items-center text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full shadow-sm border border-transparent min-h-[22px] sm:min-h-[26px] ${CONTENT_TYPE_PILL[task.contentType] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+          >
+            {CONTENT_TYPE_OPTIONS.find((o) => o.value === task.contentType)?.label || task.contentType}
+          </span>
         )}
 
         {/* Content format pills */}
@@ -1279,9 +1294,10 @@ function PreviewModal({ open, onClose, tasks, dateKey, onPreviewThumbnail }) {
         .replace(/\r/g, "\n")
         .replace(/\t/g, " ")
         .replace(/\n/g, " ");
-    const headers = ["Channel Type", "Assigned to", "Content Format", "Title", "Notes", "URL"];
+    const headers = ["Channel Type", "Content Type", "Assigned to", "Content Format", "Title", "Notes", "URL"];
     const rows = sortedTasks.map(task => [
       task.channelType || '',
+      task.contentType || '',
       formatAssignedTo(task.assignedTo),
       formatContentFormat(task.contentFormat),
       task.title || '',
@@ -1340,8 +1356,9 @@ function PreviewModal({ open, onClose, tasks, dateKey, onPreviewThumbnail }) {
             <div className="flex flex-wrap items-center gap-1.5">
               {Object.entries(assignmentSummary).map(([name, counts]) => {
                 const isUn = name === "Unassigned";
-                const dotColor = isUn ? "bg-amber-400" : (name.toLowerCase() === "pooja" ? "bg-pink-400" : (name.toLowerCase() === "mahalakshmi" ? "bg-purple-400" : "bg-primary-400"));
-                const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (ASSIGNED_PILL[name.toLowerCase()]?.split(' ').pop() || "text-gray-700 dark:text-gray-300");
+                const styleKey = getAssigneeStyleKey(name);
+                const dotColor = isUn ? "bg-amber-400" : (styleKey === "pooja" ? "bg-pink-400" : (styleKey === "mahalakshmi" ? "bg-purple-400" : "bg-primary-400"));
+                const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (assignedPillClass(name)?.split(" ").pop() || "text-gray-700 dark:text-gray-300");
                 const totalSum = (counts.long || 0) + (counts.short || 0);
 
                 return (
@@ -1349,7 +1366,7 @@ function PreviewModal({ open, onClose, tasks, dateKey, onPreviewThumbnail }) {
                     <div className="flex items-center gap-1 mr-0.5">
                       <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
                       <span className={`text-[9px] font-bold uppercase tracking-wide whitespace-nowrap ${textColor}`}>
-                        {isUn ? name : getAssigneeDisplayName(name)}
+                        {isUn ? name : assigneeCapsuleLabel(name)}
                       </span>
                     </div>
 
@@ -1471,9 +1488,9 @@ function PreviewModal({ open, onClose, tasks, dateKey, onPreviewThumbnail }) {
                         {(Array.isArray(task.assignedTo) ? task.assignedTo : [task.assignedTo]).map(assignee => (
                           <span
                             key={assignee}
-                            className={`${PREVIEW_PILL} ${ASSIGNED_PILL[assignee.toLowerCase()] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+                            className={`${PREVIEW_PILL} ${assignedPillClass(assignee)}`}
                           >
-                            {getAssigneeDisplayName(assignee)}
+                            {assigneeCapsuleLabel(assignee)}
                           </span>
                         ))}
                       </div>
@@ -1654,6 +1671,16 @@ const DateGroup = memo(function DateGroup({
     return { long, short, total: long + short };
   }, [tasks]);
 
+  const contentTypeCounts = useMemo(() => {
+    let social = 0;
+    let news = 0;
+    tasks.forEach((t) => {
+      if (t.contentType === "social") social += 1;
+      else if (t.contentType === "news") news += 1;
+    });
+    return { social, news };
+  }, [tasks]);
+
   const tasksWithVoiceOver = useMemo(
     () => tasks.filter(hasTaskVoiceOver),
     [tasks],
@@ -1748,6 +1775,22 @@ const DateGroup = memo(function DateGroup({
             >
               <Eye size={10} /> <span className="hidden sm:inline">Preview</span>
             </button>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm shrink-0 ${CONTENT_TYPE_PILL.social}`}
+              title={`${contentTypeCounts.social} Social`}
+            >
+              <span className="hidden sm:inline">Social</span>
+              <span className="sm:hidden">S</span>
+              {contentTypeCounts.social}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm shrink-0 ${CONTENT_TYPE_PILL.news}`}
+              title={`${contentTypeCounts.news} News`}
+            >
+              <span className="hidden sm:inline">News</span>
+              <span className="sm:hidden">N</span>
+              {contentTypeCounts.news}
+            </span>
           </div>
 
           <div className={DATE_GROUP_SUMMARY_COL}>
@@ -1781,8 +1824,9 @@ const DateGroup = memo(function DateGroup({
               {Object.entries(assignmentSummary).map(([name, counts]) => {
                 const isUn = name === "Unassigned";
                 const isActive = assigneeFilter === name;
-                const dotColor = isUn ? "bg-amber-400" : (name.toLowerCase() === "pooja" ? "bg-pink-400" : (name.toLowerCase() === "mahalakshmi" ? "bg-purple-400" : "bg-blue-400"));
-                const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (ASSIGNED_PILL[name.toLowerCase()]?.split(' ').pop() || "text-gray-700 dark:text-gray-300");
+                const styleKey = getAssigneeStyleKey(name);
+                const dotColor = isUn ? "bg-amber-400" : (styleKey === "pooja" ? "bg-pink-400" : (styleKey === "mahalakshmi" ? "bg-purple-400" : "bg-blue-400"));
+                const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (assignedPillClass(name)?.split(" ").pop() || "text-gray-700 dark:text-gray-300");
                 const totalSum = (counts.long || 0) + (counts.short || 0);
 
                 return (
@@ -1800,7 +1844,7 @@ const DateGroup = memo(function DateGroup({
                     <div className="flex items-center gap-1.5 mr-0.5">
                       <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor} shadow-[0_0_8px_rgba(0,0,0,0.1)] group-hover/assignment:scale-110 transition-transform`} />
                       <span className={`text-[10px] font-black uppercase tracking-wider whitespace-nowrap ${textColor}`}>
-                        {isUn ? name : getAssigneeDisplayName(name)}
+                        {isUn ? name : assigneeCapsuleLabel(name)}
                       </span>
                     </div>
 
@@ -1901,11 +1945,13 @@ const PLATFORM_OPTIONS = [
 ];
 
 function ContentModal({ open, onClose, onSaved, editTask }) {
+  const { options: assignedOptions } = useContentManagers();
   const isEdit = !!editTask;
   const [urlInput, setUrlInput] = useState("");
   const [title, setTitle] = useState("");
   const [platform, setPlatform] = useState("youtube");
   const [contentFormat, setContentFormat] = useState([]);
+  const [contentType, setContentType] = useState("");
   const [assignedTo, setAssignedTo] = useState([]);
   const [scheduledDate, setScheduledDate] = useState(null);
   const [notes, setNotes] = useState("");
@@ -1917,6 +1963,11 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
   const [error, setError] = useState(null);
   const [initialized, setInitialized] = useState(false);
 
+  useEffect(() => {
+    if (!open || !editTask || assignedOptions.length === 0) return;
+    setAssignedTo(resolveAssigneeIds(editTask.assignedTo));
+  }, [open, editTask, assignedOptions.length]);
+
   if (open && !initialized) {
     setError(null);
     const defaultDate = new Date(Date.now() + 86_400_000).toISOString().split("T")[0];
@@ -1925,7 +1976,8 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
       setTitle(editTask.title || "");
       setPlatform(editTask.platform || "youtube");
       setContentFormat(Array.isArray(editTask.contentFormat) ? editTask.contentFormat : (editTask.contentFormat ? [editTask.contentFormat] : []));
-      setAssignedTo(Array.isArray(editTask.assignedTo) ? editTask.assignedTo : (editTask.assignedTo ? [editTask.assignedTo] : []));
+      setContentType(editTask.contentType === "social" || editTask.contentType === "news" ? editTask.contentType : "");
+      setAssignedTo(resolveAssigneeIds(editTask.assignedTo));
       setScheduledDate(editTask.scheduledDate ? toDateKey(editTask.scheduledDate) : defaultDate);
       setNotes(editTask.notes || "");
       setScript(editTask.script || "");
@@ -1936,6 +1988,7 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
       setTitle("");
       setPlatform("youtube");
       setContentFormat([]);
+      setContentType("");
       setAssignedTo([]);
       setScheduledDate(defaultDate);
       setNotes("");
@@ -1956,7 +2009,8 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
   const activePlatform = autoPlatform || platform;
   const ytId = activePlatform === "youtube" ? extractYoutubeId(urlInput) : null;
   const isValidUrl = urlInput.trim().length > 0;
-  const canSave = isValidUrl && title.trim() && Boolean(scheduledDate);
+  const hasContentType = contentType === "social" || contentType === "news";
+  const canSave = isValidUrl && title.trim() && Boolean(scheduledDate) && hasContentType;
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -1967,7 +2021,8 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
         title: title.trim(),
         platform: activePlatform,
         contentFormat: Array.isArray(contentFormat) ? contentFormat : (contentFormat ? [contentFormat] : []),
-        assignedTo: Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : []),
+        contentType: contentType === "social" || contentType === "news" ? contentType : "",
+        assignedTo: (Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : [])).slice(0, 1),
         url: urlInput.trim(),
         videoId: ytId || "",
         thumbnail: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "",
@@ -2073,6 +2128,34 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
               className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
             />
           </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Content Type <span className="text-red-500">*</span>
+            </label>
+            <div className="flex gap-1.5 w-full">
+              {CONTENT_TYPE_OPTIONS.map((opt) => {
+                const isSelected = contentType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setContentType(opt.value)}
+                    className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                      isSelected
+                        ? `${CONTENT_TYPE_PILL[opt.value]} border-current shadow-sm`
+                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {!hasContentType && (
+              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">Select Social or News to save.</p>
+            )}
+          </div>
+
           {/* Format + Assignee (+ Date on desktop) — equal columns, controls fill width */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
@@ -2111,30 +2194,23 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
             <div className="min-w-0 flex flex-col">
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
               <div className="flex gap-1.5 w-full">
-                {ASSIGNED_OPTIONS.map((a) => {
+                {assignedOptions.map((a) => {
                   const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
                   return (
                     <button
                       key={a.value}
                       type="button"
+                      title={a.label}
                       onClick={() => {
-                        if (Array.isArray(assignedTo)) {
-                          if (isSelected) {
-                            setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
-                          } else {
-                            setAssignedTo([...assignedTo, a.value]);
-                          }
-                        } else {
-                          setAssignedTo(isSelected ? [] : [a.value]);
-                        }
+                        setAssignedTo(isSelected ? [] : [a.value]);
                       }}
                       className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
                         isSelected
-                          ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
+                          ? `${assignedPillClass(a.value)} border-current shadow-sm`
                           : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
                       }`}
                     >
-                      {a.label}
+                      {assigneeCapsuleLabel(a.label)}
                     </button>
                   );
                 })}
@@ -2269,6 +2345,7 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
 
 /* ─── Main Board ─── */
 export default function ProductionHub() {
+  useContentManagers();
   const {
     categories: plannerCategories,
     totalVideos: plannerTotalVideos,

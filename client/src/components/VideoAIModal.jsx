@@ -20,6 +20,8 @@ import axios from "axios";
 import api from "../services/api";
 import { renderMarkdown } from "../utils/markdown";
 import { useDarkMode } from "../contexts/DarkModeContext";
+import { useContentManagers } from "../hooks/useContentManagers";
+import { getAssigneePillClass, assigneeCapsuleLabel } from "../utils/videoTaskAssignees";
 import {
   buildFinalizedPrompt,
   extractYouTubeVideoId,
@@ -32,11 +34,6 @@ import {
 const FORMAT_OPTIONS = [
   { value: "short", label: "Shorts" },
   { value: "long", label: "Long" },
-];
-
-const ASSIGNED_OPTIONS = [
-  { value: "pooja", label: "Pooja" },
-  { value: "mahalakshmi", label: "Mahalakshmi" },
 ];
 
 const FORMAT_PILL = {
@@ -103,6 +100,7 @@ export default function VideoAIModal({
 }) {
   const { isDark } = useDarkMode();
   const navigate = useNavigate();
+  const { options: assignedOptions } = useContentManagers();
   const [activeTab, setActiveTab] = useState("script");
   const [prompts, setPrompts] = useState([]);
   const [selectedPrompt, setSelectedPrompt] = useState("");
@@ -115,6 +113,7 @@ export default function VideoAIModal({
 
   const [schedTitle, setSchedTitle] = useState("");
   const [contentFormat, setContentFormat] = useState([]);
+  const [contentType, setContentType] = useState("");
   const [assignedTo, setAssignedTo] = useState([]);
   const [scheduledDate, setScheduledDate] = useState(defaultScheduledDate);
   const [notes, setNotes] = useState("");
@@ -317,12 +316,13 @@ export default function VideoAIModal({
     onClose();
   };
 
-  const canSchedule = Boolean(schedTitle.trim() && channelType);
+  const canSchedule = Boolean(schedTitle.trim() && channelType && (contentType === "social" || contentType === "news"));
   const videoUrl = watchUrl || (video?.videoId ? `https://www.youtube.com/watch?v=${video.videoId}` : "");
 
   const handleSchedule = async () => {
     if (!canSchedule) {
       if (!channelType) toast.error("Select a channel taxonomy in Trending Hub first");
+      else if (contentType !== "social" && contentType !== "news") toast.error("Select content type: Social or News");
       else toast.error("Title is required");
       return;
     }
@@ -339,7 +339,8 @@ export default function VideoAIModal({
         channelType,
         platform: "youtube",
         contentFormat: Array.isArray(contentFormat) ? contentFormat : [],
-        assignedTo: Array.isArray(assignedTo) ? assignedTo : [],
+        contentType,
+        assignedTo: (Array.isArray(assignedTo) ? assignedTo : []).slice(0, 1),
         url: videoUrl,
         views: video?.views,
         viewsText: video?.viewsText || "",
@@ -622,6 +623,34 @@ export default function VideoAIModal({
 
                 <div>
                   <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
+                    Content Type <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex gap-1.5">
+                    {[
+                      { value: "social", label: "Social", pill: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+                      { value: "news", label: "News", pill: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
+                    ].map((opt) => {
+                      const isSelected = contentType === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setContentType(opt.value)}
+                          className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                            isSelected
+                              ? `${opt.pill} border-current shadow-sm`
+                              : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
                     Content Format
                   </label>
                   <div className="flex gap-1.5">
@@ -654,24 +683,23 @@ export default function VideoAIModal({
                     Assigned to
                   </label>
                   <div className="flex gap-1.5">
-                    {ASSIGNED_OPTIONS.map((a) => {
+                    {assignedOptions.map((a) => {
                       const isSelected = assignedTo.includes(a.value);
                       return (
                         <button
                           key={a.value}
                           type="button"
+                          title={a.label}
                           onClick={() => {
-                            setAssignedTo((prev) =>
-                              isSelected ? prev.filter((v) => v !== a.value) : [...prev, a.value],
-                            );
+                            setAssignedTo(isSelected ? [] : [a.value]);
                           }}
                           className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
                             isSelected
-                              ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
+                              ? `${getAssigneePillClass(a.value)} border-current shadow-sm`
                               : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
                           }`}
                         >
-                          {a.label}
+                          {assigneeCapsuleLabel(a.label)}
                         </button>
                       );
                     })}

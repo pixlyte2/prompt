@@ -4,7 +4,7 @@ const allowRoles = require("../middleware/roleMiddleware");
 const controller = require("../controllers/channelPlanWorkLogController");
 
 const router = express.Router();
-const adminOnly = allowRoles("admin");
+const adminOnly = allowRoles("admin", "content_manager");
 
 router.get("/options", protect, adminOnly, controller.getOptions);
 router.get("/summary", protect, adminOnly, controller.getSummary);

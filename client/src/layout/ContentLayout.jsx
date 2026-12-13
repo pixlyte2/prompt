@@ -1,11 +1,7 @@
 import { useState } from "react";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
-import { FileText } from "lucide-react";
-
-const contentMenu = [
-  { label: "Prompts", path: "/content/prompts", icon: FileText }
-];
+import { contentManagerMenu } from "./AdminLayout";
 
 export default function ContentLayout({ title, titleInfo, icon, children, onCacheClear, noPadding }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -24,7 +20,7 @@ export default function ContentLayout({ title, titleInfo, icon, children, onCach
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
       <Sidebar
-        menu={contentMenu}
+        menu={contentManagerMenu}
         mobileOpen={mobileNavOpen}
         onCloseMobile={() => setMobileNavOpen(false)}
         isCollapsed={sidebarCollapsed}

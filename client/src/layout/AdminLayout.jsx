@@ -22,6 +22,15 @@ const adminMenu = [
 
 const voiceOverMenu = [{ label: "Voice-over", path: "/admin/voice-over", icon: Mic }];
 
+export const contentManagerMenu = [
+  { label: "Prompts", path: "/content/prompts", icon: FileText },
+  { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
+  { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
+  { label: "Channel Planner", path: "/admin/channel-planner", icon: CalendarDays },
+  { label: "LinkVault", path: "/admin/link-vault", icon: Film },
+  { label: "Help", path: "/admin/help", icon: HelpCircle },
+];
+
 export default function AdminLayout({
   title,
   titleInfo,
@@ -53,11 +62,13 @@ export default function AdminLayout({
 
   const role = getRole();
   const isVoLimitedRole = role === "voice_over" || role === "voice_over_training";
-  const sidebarMenu = useMemo(
-    () => (isVoLimitedRole ? voiceOverMenu : adminMenu),
-    [isVoLimitedRole],
-  );
-  const showAssistant = !isVoLimitedRole;
+  const isContentManager = role === "content_manager";
+  const sidebarMenu = useMemo(() => {
+    if (isVoLimitedRole) return voiceOverMenu;
+    if (isContentManager) return contentManagerMenu;
+    return adminMenu;
+  }, [isVoLimitedRole, isContentManager]);
+  const showAssistant = !isVoLimitedRole && !isContentManager;
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">

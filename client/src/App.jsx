@@ -141,7 +141,7 @@ export default function App() {
         <Route
           path="/admin/trending-hub"
           element={
-            <PrivateRoute allowedRoles={["admin"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
               <TrendingHub />
             </PrivateRoute>
           }
@@ -150,7 +150,7 @@ export default function App() {
         <Route
           path="/admin/production-hub"
           element={
-            <PrivateRoute allowedRoles={["admin"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
               <ProductionHub />
             </PrivateRoute>
           }
@@ -160,7 +160,7 @@ export default function App() {
         <Route
           path="/admin/channel-planner"
           element={
-            <PrivateRoute allowedRoles={["admin"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
               <ChannelPlanner />
             </PrivateRoute>
           }
@@ -179,7 +179,7 @@ export default function App() {
         <Route
           path="/admin/help"
           element={
-            <PrivateRoute allowedRoles={["admin"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
               <Help />
             </PrivateRoute>
           }
@@ -197,7 +197,7 @@ export default function App() {
         <Route
           path="/admin/link-vault"
           element={
-            <PrivateRoute allowedRoles={["admin"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
               <MediaLibrary />
             </PrivateRoute>
           }

@@ -45,6 +45,8 @@ import api from "../../services/api";
 import { AnalyzeButton } from "../../components/ScheduleCategoryAnalysis";
 import CategoriesModal, { ManageCategoriesButton, collectPlannerSubcategories } from "../../components/PlannerCategoriesModal";
 import { countWords } from "../../utils/aiPromptUtils";
+import { getAssigneeDisplayName, getAssigneePillClass, getAssigneeStyleKey, assigneeCapsuleLabel } from "../../utils/videoTaskAssignees";
+import { useContentManagers } from "../../hooks/useContentManagers";
 import {
   hydrateCompetitorKeywords,
   persistTypeKeywords,
@@ -661,9 +663,11 @@ function getThumbnailUrl(videoId, type = 'hd') {
 
 function ScheduleVideoModal({ video, channelType, onClose }) {
   const navigate = useNavigate();
+  const { options: assignedOptions } = useContentManagers();
   const [title, setTitle] = useState("");
   const [platform, setPlatform] = useState("youtube");
   const [contentFormat, setContentFormat] = useState([]);
+  const [contentType, setContentType] = useState("");
   const [assignedTo, setAssignedTo] = useState([]);
   const [scheduledDate, setScheduledDate] = useState(
     new Date(Date.now() + 86_400_000).toISOString().split("T")[0],
@@ -685,11 +689,6 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
   const FORMAT_OPTIONS = [
     { value: "short", label: "Shorts" },
     { value: "long", label: "Long" },
-  ];
-
-  const ASSIGNED_OPTIONS = [
-    { value: "pooja", label: "Pooja" },
-    { value: "mahalakshmi", label: "Mahalakshmi" },
   ];
 
   const FORMAT_PILL = {
@@ -714,6 +713,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
     setTitle(video.title || "");
     setPlatform("youtube");
     setContentFormat([]); // Initialize as empty array for multiple selection
+    setContentType("");
     setAssignedTo([]); // Initialize as empty array for multiple selection
     setInitialized(true);
   }
@@ -725,7 +725,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
   if (!video) return null;
 
   const videoUrl = `https://www.youtube.com/watch?v=${video.videoId}`;
-  const canSave = Boolean(title.trim() && channelType && scheduledDate);
+  const canSave = Boolean(title.trim() && channelType && scheduledDate && (contentType === "social" || contentType === "news"));
   const scriptWordCount = countWords(script);
 
   const handleSave = async () => {
@@ -742,7 +742,8 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
         channelType,
         platform,
         contentFormat: Array.isArray(contentFormat) ? contentFormat : (contentFormat ? [contentFormat] : []),
-        assignedTo: Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : []),
+        contentType,
+        assignedTo: (Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : [])).slice(0, 1),
         url: videoUrl,
         views: video.views,
         viewsText: video.viewsText,
@@ -842,6 +843,34 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
             />
           </div>
 
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Content Type <span className="text-red-500">*</span>
+            </label>
+            <div className="flex gap-1.5 w-full">
+              {[
+                { value: "social", label: "Social", pill: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+                { value: "news", label: "News", pill: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
+              ].map((opt) => {
+                const isSelected = contentType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setContentType(opt.value)}
+                    className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                      isSelected
+                        ? `${opt.pill} border-current shadow-sm`
+                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Format + Assignee (+ Date on desktop) — matches Production Hub Add Content */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
@@ -880,30 +909,23 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
             <div className="min-w-0 flex flex-col">
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
               <div className="flex gap-1.5 w-full">
-                {ASSIGNED_OPTIONS.map((a) => {
+                {assignedOptions.map((a) => {
                   const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
                   return (
                     <button
                       key={a.value}
                       type="button"
+                      title={a.label}
                       onClick={() => {
-                        if (Array.isArray(assignedTo)) {
-                          if (isSelected) {
-                            setAssignedTo(assignedTo.filter(assigned => assigned !== a.value));
-                          } else {
-                            setAssignedTo([...assignedTo, a.value]);
-                          }
-                        } else {
-                          setAssignedTo(isSelected ? [] : [a.value]);
-                        }
+                        setAssignedTo(isSelected ? [] : [a.value]);
                       }}
                       className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
                         isSelected
-                          ? `${ASSIGNED_PILL[a.value]} border-current shadow-sm`
+                          ? `${getAssigneePillClass(a.value)} border-current shadow-sm`
                           : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
                       }`}
                     >
-                      {a.label}
+                      {assigneeCapsuleLabel(a.label)}
                     </button>
                   );
                 })}
@@ -2747,9 +2769,7 @@ const SCHEDULE_STATUS_META = {
 };
 
 function getScheduleAssigneeDisplayName(key) {
-  if (!key) return "";
-  const k = String(key).toLowerCase();
-  return k.charAt(0).toUpperCase() + k.slice(1);
+  return getAssigneeDisplayName(key);
 }
 
 function taskMatchesScheduleAssigneeFilter(task, filterKey) {
@@ -2856,16 +2876,17 @@ function ScheduleAssigneeBadges({ summary, assigneeFilter, onFilterChange, onCle
       {Object.entries(summary).map(([name, counts]) => {
         const isUn = name === "Unassigned";
         const isActive = assigneeFilter === name;
+        const styleKey = getAssigneeStyleKey(name);
         const dotColor = isUn
           ? "bg-amber-400"
-          : name.toLowerCase() === "pooja"
+          : styleKey === "pooja"
             ? "bg-pink-400"
-            : name.toLowerCase() === "mahalakshmi"
+            : styleKey === "mahalakshmi"
               ? "bg-purple-400"
               : "bg-blue-400";
         const textColor = isUn
           ? "text-amber-600 dark:text-amber-400"
-          : SCHEDULE_ASSIGNED_PILL[name.toLowerCase()]?.split(" ").pop() || "text-gray-700 dark:text-gray-300";
+          : getAssigneePillClass(name)?.split(" ").pop() || "text-gray-700 dark:text-gray-300";
         const totalSum = (counts.long || 0) + (counts.short || 0);
 
         return (
@@ -2883,7 +2904,7 @@ function ScheduleAssigneeBadges({ summary, assigneeFilter, onFilterChange, onCle
             <div className="flex items-center gap-1.5 mr-0.5">
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor} shadow-[0_0_8px_rgba(0,0,0,0.1)]`} />
               <span className={`text-[10px] font-black uppercase tracking-wider whitespace-nowrap ${textColor}`}>
-                {isUn ? name : getScheduleAssigneeDisplayName(name)}
+                {isUn ? name : assigneeCapsuleLabel(name)}
               </span>
             </div>
             <div className="flex items-center gap-0.5 shrink-0">
@@ -3000,8 +3021,9 @@ function ScheduleDateGroup({
             {Object.entries(assignmentSummary).map(([name, counts]) => {
               const isUn = name === "Unassigned";
               const isActive = assigneeFilter === name;
-              const dotColor = isUn ? "bg-amber-400" : (name.toLowerCase() === "pooja" ? "bg-pink-400" : (name.toLowerCase() === "mahalakshmi" ? "bg-purple-400" : "bg-blue-400"));
-              const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (SCHEDULE_ASSIGNED_PILL[name.toLowerCase()]?.split(' ').pop() || "text-gray-700 dark:text-gray-300");
+              const styleKey = getAssigneeStyleKey(name);
+              const dotColor = isUn ? "bg-amber-400" : (styleKey === "pooja" ? "bg-pink-400" : (styleKey === "mahalakshmi" ? "bg-purple-400" : "bg-blue-400"));
+              const textColor = isUn ? "text-amber-600 dark:text-amber-400" : (getAssigneePillClass(name)?.split(" ").pop() || "text-gray-700 dark:text-gray-300");
               const totalSum = (counts.long || 0) + (counts.short || 0);
 
               return (
@@ -3019,7 +3041,7 @@ function ScheduleDateGroup({
                   <div className="flex items-center gap-1.5 mr-0.5">
                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor} shadow-[0_0_8px_rgba(0,0,0,0.1)] group-hover/assignment:scale-110 transition-transform`} />
                     <span className={`text-[10px] font-black uppercase tracking-wider whitespace-nowrap ${textColor}`}>
-                      {isUn ? name : getScheduleAssigneeDisplayName(name)}
+                      {isUn ? name : assigneeCapsuleLabel(name)}
                     </span>
                   </div>
 
@@ -3122,9 +3144,9 @@ function ScheduleDateGroup({
                   {assignees.map((name) => (
                     <span
                       key={name}
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${SCHEDULE_ASSIGNED_PILL[name.toLowerCase()] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wide ${getAssigneePillClass(name)}`}
                     >
-                      {getScheduleAssigneeDisplayName(name)}
+                      {assigneeCapsuleLabel(name)}
                     </span>
                   ))}
                   {formats.map((fmt) => (
@@ -3995,6 +4017,7 @@ function TrendingHubKeywordsLoading() {
 }
 
 export default function TrendingHub() {
+  useContentManagers();
   const [pageTab, setPageTab] = useState("watch");
   const competitorVideoCacheRef = useRef(loadCompetitorVideoCacheMap());
   const [cacheVersion, setCacheVersion] = useState(0);

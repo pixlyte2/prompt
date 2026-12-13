@@ -332,6 +332,7 @@ export default function Users() {
                 >
                   <option value="viewer">Viewer</option>
                   <option value="content_manager">Content Manager</option>
+                  <option value="admin">Admin</option>
                   <option value="voice_over">Voice Over</option>
                   <option value="voice_over_training">Voice Over Training</option>
                 </select>
@@ -402,6 +403,7 @@ export default function Users() {
                   >
                     <option value="viewer">Viewer</option>
                     <option value="content_manager">Content Manager</option>
+                    <option value="admin">Admin</option>
                     <option value="voice_over">Voice Over</option>
                     <option value="voice_over_training">Voice Over Training</option>
                   </select>

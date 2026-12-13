@@ -71,12 +71,17 @@ function ScheduleQuickModal({ open, video, contentFormat, onClose }) {
     () => new Date(Date.now() + 86_400_000).toISOString().split("T")[0],
   );
   const [saving, setSaving] = useState(false);
+  const [contentType, setContentType] = useState("");
 
   if (!open || !video) return null;
 
   const handleSave = async () => {
     if (!scheduledDate) {
       toast.error("Pick a scheduled date");
+      return;
+    }
+    if (contentType !== "social" && contentType !== "news") {
+      toast.error("Select content type: Social or News");
       return;
     }
     setSaving(true);
@@ -90,6 +95,7 @@ function ScheduleQuickModal({ open, video, contentFormat, onClose }) {
         channelType: "Other",
         platform: "youtube",
         contentFormat: contentFormat ? [contentFormat] : [],
+        contentType,
         assignedTo: [],
         url: video.watchUrl || `https://www.youtube.com/watch?v=${video.videoId}`,
         views: video.viewCount != null ? Number(video.viewCount) || 0 : 0,
@@ -135,6 +141,30 @@ function ScheduleQuickModal({ open, video, contentFormat, onClose }) {
         </div>
         <div className="px-5 py-4 space-y-3">
           <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Content Type <span className="text-red-500">*</span>
+            </label>
+            <div className="flex gap-1.5">
+              {[
+                { value: "social", label: "Social", pill: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+                { value: "news", label: "News", pill: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setContentType(opt.value)}
+                  className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                    contentType === opt.value
+                      ? `${opt.pill} border-current shadow-sm`
+                      : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Scheduled Date</label>
             <input
               type="date"
@@ -154,7 +184,7 @@ function ScheduleQuickModal({ open, video, contentFormat, onClose }) {
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || !scheduledDate}
+            disabled={saving || !scheduledDate || (contentType !== "social" && contentType !== "news")}
             className="ml-auto buffer-button-primary text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             {saving ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}

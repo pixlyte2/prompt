@@ -1,11 +1,19 @@
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
 
+const ASSIGNABLE_ROLES = [
+  "admin",
+  "content_manager",
+  "viewer",
+  "voice_over",
+  "voice_over_training",
+];
+
 const createUser = async (req, res) => {
   try {
     const { name, email, password, role, active } = req.body;
 
-    if (!["content_manager", "viewer", "voice_over", "voice_over_training"].includes(role))
+    if (!ASSIGNABLE_ROLES.includes(role))
       return res.status(400).json({ message: "Invalid role" });
 
     const hash = await bcrypt.hash(password, 10);
@@ -94,7 +102,7 @@ const updateUser = async (req, res) => {
     }
 
     if (role !== undefined && user.role !== "admin") {
-      if (!["content_manager", "viewer", "voice_over", "voice_over_training"].includes(role)) {
+      if (!ASSIGNABLE_ROLES.includes(role)) {
         return res.status(400).json({ message: "Invalid role" });
       }
       user.role = role;

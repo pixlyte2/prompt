@@ -1,16 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, memo } from "react";
 import { toast } from "react-hot-toast";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Users,
   Layers,
   FileText,
-  MessageSquare,
   BarChart3,
   Activity,
-  Clock,
-  Sparkles,
   ChevronRight,
   Zap,
   ScrollText,
@@ -20,9 +17,8 @@ import AdminLayout from "../../layout/AdminLayout";
 import api from "../../services/api";
 import { downloadVoiceOverFile } from "../../utils/voiceOverDownload";
 import { getUser } from "../../utils/api";
-import HistoryModal from "../../components/HistoryModal";
-
-const PREVIEW_LEN = 90;
+import { getAssigneeStyleKey } from "../../utils/videoTaskAssignees";
+import { useContentManagers } from "../../hooks/useContentManagers";
 
 const statItems = [
   { key: "totalPrompts", label: "Prompts", icon: FileText, path: "/admin/prompts", bar: "bg-blue-500", iconBg: "bg-blue-50 dark:bg-blue-950/50", fg: "text-blue-600 dark:text-blue-400" },
@@ -30,36 +26,6 @@ const statItems = [
   { key: "totalUsers", label: "Users", icon: Users, path: "/admin/users", bar: "bg-violet-500", iconBg: "bg-violet-50 dark:bg-violet-950/50", fg: "text-violet-600 dark:text-violet-400" },
   { key: "totalPromptTypes", label: "Prompt Types", icon: Activity, path: "/admin/prompt-types", bar: "bg-amber-500", iconBg: "bg-amber-50 dark:bg-amber-950/50", fg: "text-amber-600 dark:text-amber-400" },
 ];
-
-function getAIChatHistory() {
-  try {
-    const stored = localStorage.getItem("AI_CHAT_HISTORY");
-    return stored ? JSON.parse(stored) : [];
-  } catch {
-    return [];
-  }
-}
-
-function timeAgo(ts) {
-  const diff = Date.now() - new Date(ts).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "now";
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
-}
-
-function previewInputText(item) {
-  const raw = item.sourceText || item.prompt || "";
-  return raw.length > PREVIEW_LEN ? `${raw.substring(0, PREVIEW_LEN)}…` : raw;
-}
-
-function previewResultText(result) {
-  if (!result) return "";
-  const plain = result.replace(/<[^>]*>/g, "").replace(/[#*`_~]/g, "");
-  return plain.length > PREVIEW_LEN ? `${plain.substring(0, PREVIEW_LEN)}…` : plain;
-}
 
 function getTaskUrl(task) {
   if (task.url) return task.url;
@@ -91,16 +57,12 @@ function formatTomorrowLabel(key) {
   return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
-const ASSIGNEES = [
-  { value: "pooja", label: "Pooja" },
-  { value: "mahalakshmi", label: "Mahalakshmi" },
-];
-
 function filterTasksForAssignee(tasks, assigneeValue) {
   return tasks.filter((t) => {
     if (!t.assignedTo) return false;
     const assignees = Array.isArray(t.assignedTo) ? t.assignedTo : [t.assignedTo];
-    return assignees.some((a) => String(a).toLowerCase() === assigneeValue);
+    const target = String(assigneeValue);
+    return assignees.some((a) => String(a) === target || String(a).toLowerCase() === target.toLowerCase());
   });
 }
 
@@ -111,12 +73,6 @@ function countTaskFormats(tasks) {
   }, 0);
 }
 
-
-const badgeClass = {
-  blue: "text-[10px] font-medium px-1.5 py-0.5 rounded truncate bg-blue-50 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200 max-w-[7rem]",
-  violet: "text-[10px] font-medium px-1.5 py-0.5 rounded truncate bg-violet-50 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200 max-w-[7rem]",
-  amber: "text-[10px] font-medium px-1.5 py-0.5 rounded truncate bg-amber-50 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 max-w-[7rem]",
-};
 
 const FORMAT_PILL = {
   short: "bg-orange-100 text-orange-700 border-orange-200/50 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-800/50",
@@ -138,8 +94,8 @@ const ASSIGNEE_STYLES = {
   },
 };
 
-const AssigneePipelineGrid = memo(function AssigneePipelineGrid({ tasks, showScriptBadge }) {
-  const columns = ASSIGNEES.map(({ value, label }) => {
+const AssigneePipelineGrid = memo(function AssigneePipelineGrid({ tasks, showScriptBadge, assignees = [] }) {
+  const columns = assignees.map(({ value, label }) => {
     const myTasks = filterTasksForAssignee(tasks, value);
     const count = countTaskFormats(myTasks);
     return { value, label, myTasks, count };
@@ -150,7 +106,7 @@ const AssigneePipelineGrid = memo(function AssigneePipelineGrid({ tasks, showScr
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[320px] overflow-hidden">
       {columns.map(({ value, label, myTasks, count }) => {
-        const styles = ASSIGNEE_STYLES[value] || ASSIGNEE_STYLES.pooja;
+        const styles = ASSIGNEE_STYLES[getAssigneeStyleKey(value)] || ASSIGNEE_STYLES.pooja;
         return (
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
@@ -276,66 +232,6 @@ function PipelineSkeleton() {
   );
 }
 
-const HistoryBadges = memo(function HistoryBadges({ item }) {
-  const ch = item.channel || item.title?.split(" - ")[0];
-  const pt = item.promptType || item.title?.split(" - ")[1];
-  return (
-    <div className="flex items-center gap-1 min-w-0">
-      {ch ? <span className={badgeClass.blue}>{ch}</span> : null}
-      {pt ? <span className={badgeClass.violet}>{pt}</span> : null}
-      {item.subType ? <span className={badgeClass.amber}>{item.subType}</span> : null}
-    </div>
-  );
-});
-
-const RecentHistoryRow = memo(function RecentHistoryRow({ item, mode, onOpenChat, onOpenGeneration }) {
-  const handleClick = () => {
-    if (mode === "input") onOpenChat(item);
-    else onOpenGeneration(item.id);
-  };
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
-      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/60 px-2.5 py-2 shadow-sm hover:border-blue-200 dark:hover:border-blue-800 hover:shadow cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 transition-all"
-    >
-      <div className="flex items-center justify-between gap-1 mb-0.5">
-        <HistoryBadges item={item} />
-        <span className="text-[10px] font-medium text-gray-400 dark:text-gray-500 flex-shrink-0 tabular-nums">{timeAgo(item.timestamp)}</span>
-      </div>
-      <p className="text-[11px] text-gray-600 dark:text-gray-300 line-clamp-1 leading-snug">
-        {mode === "input" ? previewInputText(item) : previewResultText(item.result)}
-      </p>
-      <div className="flex items-center justify-between mt-1 gap-1">
-        <span className="text-[10px] text-gray-400 dark:text-gray-500">{item.videoLength || "—"}</span>
-        {mode === "input" ? (
-          <span className="text-[10px] text-gray-500 dark:text-gray-400 font-mono truncate max-w-[45%]">{item.aiModel || ""}</span>
-        ) : (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigator.clipboard.writeText(item.result || "");
-              toast.success("Copied");
-            }}
-            className="text-[10px] font-semibold text-blue-600 dark:text-blue-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-          >
-            Copy
-          </button>
-        )}
-      </div>
-    </div>
-  );
-});
-
 function segmentDividerClass(index) {
   const parts = ["min-w-0 w-full sm:flex-1"];
   if (index > 0) parts.push("sm:border-l border-gray-200/90 dark:border-gray-600/80");
@@ -376,8 +272,8 @@ function StatSegment({ index, label, icon: Icon, path, bar, iconBg, fg, value, o
 }
 
 export default function Dashboard() {
+  const { options: assigneeOptions } = useContentManagers();
   const navigate = useNavigate();
-  const location = useLocation();
   const user = getUser();
   const reduceMotion = useReducedMotion();
 
@@ -388,10 +284,6 @@ export default function Dashboard() {
     totalPromptTypes: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [historyModal, setHistoryModal] = useState(false);
-  const [historyItemId, setHistoryItemId] = useState(null);
-  const [historyRev, setHistoryRev] = useState(0);
   const [videoTasks, setVideoTasks] = useState([]);
   const [tasksLoading, setTasksLoading] = useState(true);
 
@@ -426,25 +318,12 @@ export default function Dashboard() {
   const hasDeliveryToday = todayTasks.some((t) => {
     if (!t.assignedTo) return false;
     const assignees = Array.isArray(t.assignedTo) ? t.assignedTo : [t.assignedTo];
-    return assignees.some((a) => ASSIGNEES.some(({ value }) => String(a).toLowerCase() === value));
+    return assignees.some((a) =>
+      assigneeOptions.some(({ value }) => String(a) === String(value) || String(a).toLowerCase() === String(value).toLowerCase()),
+    );
   });
 
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === "AI_CHAT_HISTORY") setHistoryRev((r) => r + 1);
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  const history = useMemo(() => getAIChatHistory(), [location.pathname, location.key, historyRev]);
-  const lastUsed = history[0] || null;
-
-  const lastChannel = lastUsed?.title?.split(" - ")[0] || null;
-  const lastPromptType = lastUsed?.title?.split(" - ")[1] || null;
-
-  const loadStats = useCallback(async (opts = { silent: false }) => {
-    if (opts.silent) setRefreshing(true);
+  const loadStats = useCallback(async () => {
     try {
       const { data } = await api.get("/dashboard");
       setStats({
@@ -457,7 +336,6 @@ export default function Dashboard() {
       toast.error("Could not refresh workspace stats");
     } finally {
       setLoading(false);
-      if (opts.silent) setRefreshing(false);
     }
   }, []);
 
@@ -469,29 +347,6 @@ export default function Dashboard() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-
-  const openChatWithItem = useCallback(
-    (item) => {
-      navigate("/admin/ai-chat", {
-        state: {
-          promptId: item.promptId,
-          sourceText: item.sourceText,
-          videoLength: item.videoLength,
-          aiModel: item.aiModel,
-        },
-      });
-    },
-    [navigate],
-  );
-
-  const openGeneration = useCallback((id) => {
-    setHistoryItemId(id);
-    setHistoryModal(true);
-  }, []);
-
-  const fadeIn = reduceMotion
-    ? { initial: false, animate: {} }
-    : { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.25 } };
 
   return (
     <AdminLayout
@@ -538,8 +393,7 @@ export default function Dashboard() {
           )}
         </section>
 
-        {/* ── Activity — fills all remaining viewport ── */}
-        <section className="flex-1 min-h-0 flex flex-col overflow-hidden" aria-labelledby="dash-activity">
+        <section className="flex-1 min-h-0 flex flex-col overflow-hidden" aria-label="Delivery pipeline">
 
           {/* Delivery Monitor — Premium Assignments Widget */}
           <div className="flex-shrink-0 flex flex-col gap-3 mb-4">
@@ -564,7 +418,7 @@ export default function Dashboard() {
             {tasksLoading ? (
               <PipelineSkeleton />
             ) : hasDeliveryToday ? (
-              <AssigneePipelineGrid tasks={todayTasks} />
+              <AssigneePipelineGrid tasks={todayTasks} assignees={assigneeOptions} />
             ) : (
               <p className="text-[11px] text-gray-500 dark:text-gray-400 px-1">No deliveries scheduled for today.</p>
             )}
@@ -593,89 +447,12 @@ export default function Dashboard() {
               {tasksLoading ? (
                 <PipelineSkeleton />
               ) : (
-                <AssigneePipelineGrid tasks={tomorrowScriptTasks} showScriptBadge />
+                <AssigneePipelineGrid tasks={tomorrowScriptTasks} showScriptBadge assignees={assigneeOptions} />
               )}
-            </div>
-          )}
-
-          {!lastUsed && !hasTomorrowScripts ? (
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 dark:border-gray-600 bg-gray-50/40 dark:bg-gray-800/20 px-6 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/40 flex items-center justify-center mb-3">
-                <MessageSquare className="h-7 w-7 text-blue-500/80 dark:text-blue-400/80" aria-hidden />
-              </div>
-              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">No activity yet</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-xs">
-                Start an AI Chat session to generate content. Your recent activity will appear here.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate("/admin/ai-chat")}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 shadow-sm transition-colors"
-              >
-                <Sparkles size={13} />
-                Open AI Chat
-              </button>
-            </div>
-          ) : !lastUsed && hasTomorrowScripts ? (
-            <div className="flex-1 min-h-0 flex flex-col items-center justify-center rounded-xl border border-dashed border-sky-200/80 dark:border-sky-800/60 bg-sky-50/30 dark:bg-sky-950/20 px-6 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-sky-50 dark:bg-sky-950/40 flex items-center justify-center mb-3">
-                <ScrollText className="h-7 w-7 text-sky-500/80 dark:text-sky-400/80" aria-hidden />
-              </div>
-              <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Tomorrow&apos;s scripts are ready</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-sm">
-                Scheduled tasks with scripts appear in the pipeline above. Add voice-over or open AI Chat when you need more content.
-              </p>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate("/admin/voice-over")}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 shadow-sm transition-colors"
-                >
-                  <Mic size={13} />
-                  Voice Over
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate("/admin/ai-chat")}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-4 py-2 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/80 shadow-sm transition-colors"
-                >
-                  <Sparkles size={13} />
-                  AI Chat
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
-              {/* Last-session banner */}
-
-              {/* Single Column Activity */}
-              <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-                <div className="flex items-center justify-between mb-1.5 flex-shrink-0">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare size={13} className="text-blue-500" />
-                    <span className="text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">
-                      Recent Activity / Prompts
-                    </span>
-                  </div>
-                </div>
-                <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5 no-scrollbar">
-                  {history.slice(0, 6).map((item) => (
-                    <RecentHistoryRow
-                      key={item.id}
-                      item={item}
-                      mode="input"
-                      onOpenChat={openChatWithItem}
-                      onOpenGeneration={openGeneration}
-                    />
-                  ))}
-                </div>
-              </div>
             </div>
           )}
         </section>
       </div>
-
-      {historyModal && <HistoryModal onClose={() => setHistoryModal(false)} initialItemId={historyItemId} />}
     </AdminLayout>
   );
 }

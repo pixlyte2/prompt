@@ -8,7 +8,7 @@ const {
 const controller = require("../controllers/channelPlanController");
 
 const router = express.Router();
-const adminOnly = allowRoles("admin");
+const adminOnly = allowRoles("admin", "content_manager");
 
 function uploadThumbnail(req, res, next) {
   thumbnailUpload.single("thumbnail")(req, res, (error) => {
