@@ -1,31 +1,67 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "react-hot-toast";
-import { Plus, Trash2, Users as UsersIcon, Search, Mail, Pencil, Shield, FileEdit, Eye, Mic, UserX } from "lucide-react";
+import { Plus, Trash2, Users as UsersIcon, Search, Mail, Pencil, Shield, FileEdit, Eye, Mic, UserX, Send } from "lucide-react";
 import api from "../../services/api";
 import AdminLayout from "../../layout/AdminLayout";
 import ConfirmModal from "../../components/ConfirmModal";
 import useLoading from "../../hooks/useLoading";
 import PageSectionLoader from "../../components/PageSectionLoader";
 import UserAvatar from "../../components/UserAvatar";
+import {
+  ASSIGNABLE_ROLES,
+  ROLE_PRIORITY,
+  getRoleInfo,
+  rolesFromUser,
+} from "../../utils/roles";
 
-/* ================= USER CARD ================= */
-function UserCard({ user, onDelete, onEdit }) {
-  const getRoleInfo = (role) => {
-    switch (role) {
-      case "content_manager":
-        return { label: "Content Manager", color: "bg-blue-100 text-blue-700" };
-      case "admin":
-        return { label: "Admin", color: "bg-purple-100 text-purple-700" };
-      case "voice_over":
-        return { label: "Voice Over", color: "bg-emerald-100 text-emerald-800" };
-      case "voice_over_training":
-        return { label: "Voice Over Training", color: "bg-indigo-100 text-indigo-800" };
-      default:
-        return { label: "Viewer", color: "bg-gray-100 text-gray-700" };
+function RoleCheckboxes({ selected, onChange, disabled }) {
+  const toggle = (value) => {
+    if (disabled) return;
+    if (selected.includes(value)) {
+      if (selected.length === 1) {
+        toast.error("Select at least one role");
+        return;
+      }
+      onChange(selected.filter((r) => r !== value));
+    } else {
+      onChange([...selected, value]);
     }
   };
 
-  const roleInfo = getRoleInfo(user.role);
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Roles</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {ASSIGNABLE_ROLES.map((opt) => {
+          const checked = selected.includes(opt.value);
+          return (
+            <label
+              key={opt.value}
+              className={`flex items-center gap-2 text-sm rounded-md border px-2.5 py-2 cursor-pointer transition ${
+                checked
+                  ? "border-primary-500 bg-primary-50/80 dark:bg-primary-950/30 dark:border-primary-400"
+                  : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+              } ${disabled ? "opacity-60 cursor-not-allowed" : ""}`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={disabled}
+                onChange={() => toggle(opt.value)}
+                className="w-4 h-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500 cursor-pointer"
+              />
+              <span className="text-gray-800 dark:text-gray-200">{opt.label}</span>
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ================= USER CARD ================= */
+function UserCard({ user, onDelete, onEdit }) {
+  const roles = rolesFromUser(user);
   const isActive = user.active !== false;
 
   return (
@@ -50,9 +86,16 @@ function UserCard({ user, onDelete, onEdit }) {
             Inactive
           </span>
         )}
-        <span className={`text-xs px-3 py-1 rounded-full ${roleInfo.color}`}>
-          {roleInfo.label}
-        </span>
+        <div className="flex flex-wrap gap-1.5 justify-end max-w-[14rem] sm:max-w-xs">
+          {roles.map((role) => {
+            const roleInfo = getRoleInfo(role);
+            return (
+              <span key={role} className={`text-xs px-2.5 py-1 rounded-full ${roleInfo.color}`}>
+                {roleInfo.label}
+              </span>
+            );
+          })}
+        </div>
 
         <div className="text-xs text-gray-400 dark:text-gray-500 text-left sm:text-right">
           <p>Created</p>
@@ -82,15 +125,18 @@ function UserCard({ user, onDelete, onEdit }) {
   );
 }
 
+const emptyForm = { name: "", email: "", password: "", roles: ["viewer"], active: true };
+const emptyEditForm = { name: "", email: "", roles: ["viewer"], password: "", active: true };
+
 /* ================= MAIN ================= */
 export default function Users() {
   const [users, setUsers] = useState([]);
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "viewer", active: true });
+  const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [editForm, setEditForm] = useState({ name: "", email: "", role: "viewer", password: "", active: true });
+  const [editForm, setEditForm] = useState(emptyEditForm);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
 
@@ -115,11 +161,14 @@ export default function Users() {
     if (!form.name || !form.email || !form.password) {
       return toast.error("All fields required");
     }
+    if (!form.roles?.length) {
+      return toast.error("Select at least one role");
+    }
     try {
       setLoading(true);
       await api.post("/users/content", form);
       toast.success("User created successfully");
-      setForm({ name: "", email: "", password: "", role: "viewer", active: true });
+      setForm(emptyForm);
       setShowAddModal(false);
       const res = await api.get("/users");
       setUsers(res.data);
@@ -135,7 +184,7 @@ export default function Users() {
     setEditForm({
       name: user.name || "",
       email: user.email || "",
-      role: user.role || "viewer",
+      roles: rolesFromUser(user),
       password: "",
       active: user.active !== false,
     });
@@ -146,6 +195,10 @@ export default function Users() {
     if (!editForm.name?.trim() || !editForm.email?.trim()) {
       return toast.error("Name and email are required");
     }
+    const isAdminUser = rolesFromUser(editingUser).includes("admin");
+    if (!isAdminUser && !editForm.roles?.length) {
+      return toast.error("Select at least one role");
+    }
     try {
       setLoading(true);
       const payload = {
@@ -153,8 +206,8 @@ export default function Users() {
         email: editForm.email.trim(),
         active: editForm.active,
       };
-      if (editingUser.role !== "admin") {
-        payload.role = editForm.role;
+      if (!isAdminUser) {
+        payload.roles = editForm.roles;
       }
       if (editForm.password?.trim()) {
         payload.password = editForm.password.trim();
@@ -165,7 +218,7 @@ export default function Users() {
       );
       toast.success("User updated");
       setEditingUser(null);
-      setEditForm({ name: "", email: "", role: "viewer", password: "", active: true });
+      setEditForm(emptyEditForm);
     } catch (err) {
       toast.error(err.response?.data?.message || "Update failed");
     } finally {
@@ -187,8 +240,7 @@ export default function Users() {
     }
   };
 
-  /* ================= FILTER & SORT ================= */
-  const ROLE_ORDER = { admin: 0, content_manager: 1, viewer: 2, voice_over: 3, voice_over_training: 4 };
+  const userHasRole = (user, role) => rolesFromUser(user).includes(role);
 
   const filteredUsers = users
     .filter(u => {
@@ -198,22 +250,24 @@ export default function Users() {
 
       const matchFilter =
         activeFilter === "all" ||
-        (activeFilter === "inactive" ? u.active === false : u.role === activeFilter);
+        (activeFilter === "inactive" ? u.active === false : userHasRole(u, activeFilter));
 
       return matchSearch && matchFilter;
     })
     .sort((a, b) => {
-      const roleDiff = (ROLE_ORDER[a.role] ?? 99) - (ROLE_ORDER[b.role] ?? 99);
+      const aPrimary = rolesFromUser(a)[0];
+      const bPrimary = rolesFromUser(b)[0];
+      const roleDiff = (ROLE_PRIORITY[aPrimary] ?? 99) - (ROLE_PRIORITY[bPrimary] ?? 99);
       if (roleDiff !== 0) return roleDiff;
       return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     });
 
-  /* ================= STATS ================= */
   const total = users.length;
-  const admins = users.filter(u => u.role === "admin").length;
-  const content = users.filter(u => u.role === "content_manager").length;
-  const viewers = users.filter(u => u.role === "viewer").length;
-  const voiceOver = users.filter(u => u.role === "voice_over").length;
+  const admins = users.filter(u => userHasRole(u, "admin")).length;
+  const content = users.filter(u => userHasRole(u, "content_manager")).length;
+  const publishers = users.filter(u => userHasRole(u, "publisher")).length;
+  const viewers = users.filter(u => userHasRole(u, "viewer")).length;
+  const voiceOver = users.filter(u => userHasRole(u, "voice_over")).length;
   const inactive = users.filter(u => u.active === false).length;
 
   return (
@@ -222,11 +276,12 @@ export default function Users() {
 
       <div className="space-y-5">
 
-        <div className="flex flex-nowrap gap-0.5 sm:gap-1.5 w-full min-w-0" role="group" aria-label="Filter users">
+        <div className="flex flex-nowrap gap-0.5 sm:gap-1.5 w-full min-w-0 overflow-x-auto" role="group" aria-label="Filter users">
           {[
             { label: "All", count: total, filter: "all", icon: UsersIcon, iconBg: "bg-blue-50 dark:bg-blue-950/50", iconFg: "text-blue-600 dark:text-blue-400" },
             { label: "Admins", count: admins, filter: "admin", icon: Shield, iconBg: "bg-violet-50 dark:bg-violet-950/50", iconFg: "text-violet-600 dark:text-violet-400" },
             { label: "Content", count: content, filter: "content_manager", icon: FileEdit, iconBg: "bg-emerald-50 dark:bg-emerald-950/50", iconFg: "text-emerald-600 dark:text-emerald-400" },
+            { label: "Publishers", count: publishers, filter: "publisher", icon: Send, iconBg: "bg-amber-50 dark:bg-amber-950/50", iconFg: "text-amber-600 dark:text-amber-400" },
             { label: "Viewers", count: viewers, filter: "viewer", icon: Eye, iconBg: "bg-gray-100 dark:bg-gray-700/50", iconFg: "text-gray-600 dark:text-gray-300" },
             { label: "Voice Over", count: voiceOver, filter: "voice_over", icon: Mic, iconBg: "bg-amber-50 dark:bg-amber-950/50", iconFg: "text-amber-600 dark:text-amber-400" },
             { label: "Inactive", count: inactive, filter: "inactive", icon: UserX, iconBg: "bg-red-50 dark:bg-red-950/50", iconFg: "text-red-600 dark:text-red-400" },
@@ -239,7 +294,7 @@ export default function Users() {
                 type="button"
                 onClick={() => setActiveFilter(item.filter)}
                 aria-pressed={isSelected}
-                className={`buffer-card flex flex-1 min-w-0 basis-0 items-center gap-1 sm:gap-2 px-1.5 py-1.5 sm:px-2.5 sm:py-2 transition-all hover:shadow-md ${
+                className={`buffer-card flex flex-1 min-w-[4.5rem] sm:min-w-0 basis-0 items-center gap-1 sm:gap-2 px-1.5 py-1.5 sm:px-2.5 sm:py-2 transition-all hover:shadow-md ${
                   isSelected
                     ? item.filter === "inactive"
                       ? "ring-2 ring-red-500 bg-red-50/80 dark:bg-red-950/30 shadow-sm"
@@ -278,7 +333,10 @@ export default function Users() {
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              setForm(emptyForm);
+              setShowAddModal(true);
+            }}
             className="buffer-button-primary flex items-center justify-center gap-2 text-sm w-full sm:w-auto flex-shrink-0"
           >
             <Plus size={16} />
@@ -325,17 +383,10 @@ export default function Users() {
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                   className="buffer-input"
                 />
-                <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className="buffer-input"
-                >
-                  <option value="viewer">Viewer</option>
-                  <option value="content_manager">Content Manager</option>
-                  <option value="admin">Admin</option>
-                  <option value="voice_over">Voice Over</option>
-                  <option value="voice_over_training">Voice Over Training</option>
-                </select>
+                <RoleCheckboxes
+                  selected={form.roles}
+                  onChange={(roles) => setForm({ ...form, roles })}
+                />
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
                   <input
                     type="checkbox"
@@ -351,7 +402,7 @@ export default function Users() {
                 <button onClick={() => setShowAddModal(false)} className="buffer-button-secondary">
                   Cancel
                 </button>
-                <button onClick={createUser} className="buffer-button-primary">
+                <button onClick={createUser} className="buffer-button-primary" disabled={loading}>
                   Create
                 </button>
               </div>
@@ -364,9 +415,9 @@ export default function Users() {
             <div className="buffer-card w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
               <h3 className="text-base font-semibold mb-1">Edit user</h3>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                {editingUser.role === "admin"
-                  ? "Admin accounts: update name, email, or set a new password. Role cannot be changed here."
-                  : "Update name, email, role, or set a new password (optional)."}
+                {rolesFromUser(editingUser).includes("admin")
+                  ? "Admin accounts: update name, email, or set a new password. Roles cannot be changed here."
+                  : "Update name, email, roles, or set a new password (optional)."}
               </p>
 
               <div className="space-y-3">
@@ -391,22 +442,22 @@ export default function Users() {
                   className="buffer-input"
                   autoComplete="new-password"
                 />
-                {editingUser.role === "admin" ? (
-                  <p className="text-xs text-gray-600 dark:text-gray-300 px-1">
-                    Role: <span className="font-semibold capitalize">{editingUser.role.replace("_", " ")}</span>
-                  </p>
+                {rolesFromUser(editingUser).includes("admin") ? (
+                  <div className="flex flex-wrap gap-1.5 px-1">
+                    {rolesFromUser(editingUser).map((role) => {
+                      const info = getRoleInfo(role);
+                      return (
+                        <span key={role} className={`text-xs px-2.5 py-1 rounded-full ${info.color}`}>
+                          {info.label}
+                        </span>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <select
-                    value={editForm.role}
-                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-                    className="buffer-input"
-                  >
-                    <option value="viewer">Viewer</option>
-                    <option value="content_manager">Content Manager</option>
-                    <option value="admin">Admin</option>
-                    <option value="voice_over">Voice Over</option>
-                    <option value="voice_over_training">Voice Over Training</option>
-                  </select>
+                  <RoleCheckboxes
+                    selected={editForm.roles}
+                    onChange={(roles) => setEditForm({ ...editForm, roles })}
+                  />
                 )}
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
                   <input
@@ -424,7 +475,7 @@ export default function Users() {
                   type="button"
                   onClick={() => {
                     setEditingUser(null);
-                    setEditForm({ name: "", email: "", role: "viewer", password: "", active: true });
+                    setEditForm(emptyEditForm);
                   }}
                   className="buffer-button-secondary"
                 >

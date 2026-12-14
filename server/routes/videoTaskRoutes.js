@@ -21,8 +21,14 @@ function handleVoiceOverUpload(req, res, next) {
   });
 }
 
-const adminOrContent = allowRoles("admin", "content_manager");
-const adminOrVoiceOver = allowRoles("admin", "content_manager", "voice_over", "voice_over_training");
+const adminOrContent = allowRoles("admin", "content_manager", "publisher");
+const adminOrVoiceOver = allowRoles(
+  "admin",
+  "content_manager",
+  "publisher",
+  "voice_over",
+  "voice_over_training"
+);
 
 router.get("/stats", protect, adminOrContent, ctrl.getTaskStats);
 router.get("/", protect, adminOrVoiceOver, ctrl.getTasks);

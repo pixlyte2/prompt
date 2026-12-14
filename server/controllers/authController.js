@@ -1,9 +1,52 @@
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const {
+  getUserRoles,
+  primaryRole,
+  userHasAnyRole,
+  normalizeRoles,
+} = require("../utils/roles");
+
+function authPayload(user) {
+  const roles = getUserRoles(user);
+  const role = primaryRole(roles);
+  return {
+    id: user._id || user.id,
+    role,
+    roles,
+    companyId: user.companyId,
+  };
+}
+
+/** Persist reconciled roles when legacy `role` and default `roles` disagree. */
+async function migrateRolesOnRead(user) {
+  const roles = getUserRoles(user);
+  if (roles.length === 0) return roles;
+
+  const role = primaryRole(roles);
+  const storedRoles = normalizeRoles(
+    Array.isArray(user.roles) ? user.roles : []
+  );
+  const sameRoles =
+    storedRoles.length === roles.length &&
+    storedRoles.every((r, i) => r === roles[i]);
+
+  if (!sameRoles || user.role !== role) {
+    user.roles = roles;
+    user.role = role;
+    try {
+      await user.save();
+    } catch (err) {
+      console.warn("Role migrate-on-login failed:", err.message);
+    }
+  }
+
+  return roles;
+}
 
 /**
- * 🔑 LOGIN (Admin / Content Manager / Viewer)
+ * 🔑 LOGIN (Admin / Content Manager / Viewer / …)
  */
 const login = async (req, res) => {
   try {
@@ -11,16 +54,19 @@ const login = async (req, res) => {
 
     console.log("Login attempt for:", email);
 
-    // find user
     const user = await User.findOne({ email });
     if (!user) {
       console.log("User not found:", email);
       return res.status(404).json({ message: "User not found" });
     }
 
-    console.log("User found:", user.email, "Role:", user.role);
+    console.log(
+      "User found:",
+      user.email,
+      "Roles:",
+      getUserRoles(user).join(", ")
+    );
 
-    // compare password
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       console.log("Password mismatch for:", email);
@@ -31,27 +77,21 @@ const login = async (req, res) => {
       return res.status(403).json({ message: "Your account has been deactivated" });
     }
 
-    // ❌ block superadmin here (they have separate login)
-    if (user.role === "superadmin") {
+    if (userHasAnyRole(user, "superadmin")) {
       return res.status(403).json({ message: "Use superadmin login" });
     }
 
-    // token
-    const token = jwt.sign(
-      {
-        id: user._id,
-        role: user.role,
-        companyId: user.companyId
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "1d" }
-    );
+    await migrateRolesOnRead(user);
+
+    const payload = authPayload(user);
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
 
     console.log("Login successful for:", email);
 
     res.json({
       token,
-      role: user.role,
+      role: payload.role,
+      roles: payload.roles,
       companyId: user.companyId,
       name: user.name,
     });
@@ -63,20 +103,18 @@ const login = async (req, res) => {
 
 const refresh = async (req, res) => {
   try {
-    const user = req.user;
-    const token = jwt.sign(
-      {
-        id: user.id,
-        role: user.role,
-        companyId: user.companyId
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: "1d" }
-    );
+    const payload = {
+      id: req.user.id,
+      role: primaryRole(getUserRoles(req.user)),
+      roles: getUserRoles(req.user),
+      companyId: req.user.companyId,
+    };
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
     res.json({
       token,
-      role: user.role,
-      companyId: user.companyId
+      role: payload.role,
+      roles: payload.roles,
+      companyId: payload.companyId,
     });
   } catch (err) {
     console.error("Refresh token error:", err);
@@ -86,5 +124,5 @@ const refresh = async (req, res) => {
 
 module.exports = {
   login,
-  refresh
+  refresh,
 };

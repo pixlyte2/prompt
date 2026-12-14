@@ -18,8 +18,13 @@ const {
   isVoiceOverExpired,
   purgeExpiredVoiceOvers,
 } = require("../utils/voiceOverCleanup");
+const { getUserRoles, userHasAnyRole, roleQuery } = require("../utils/roles");
 
 const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
+function isProductionStaff(userLike) {
+  return userHasAnyRole(userLike, "admin", "content_manager", "publisher");
+}
 
 function normalizeContentType(value) {
   const v = String(value || "").trim().toLowerCase();
@@ -50,7 +55,7 @@ async function normalizeAssignedTo(assignedTo, companyId) {
   const users = await User.find({
     _id: { $in: values },
     companyId,
-    role: "content_manager",
+    ...roleQuery("content_manager"),
     active: { $ne: false },
   })
     .select("_id")
@@ -87,18 +92,35 @@ function taskAllowedForVoTraining(task) {
 
 /** @returns {boolean} true if response was sent (403) */
 function rejectVoiceOverOutOfScope(req, res, task, options = {}) {
-  const role = req.user?.role;
-  if (role === "voice_over") {
+  if (isProductionStaff(req.user)) return false;
+
+  const roles = getUserRoles(req.user);
+  const isVo = roles.includes("voice_over");
+  const isVoTraining = roles.includes("voice_over_training");
+
+  if (isVo && !isVoTraining) {
     if (taskAllowedForVoiceOverSchedule(task)) return false;
     res.status(403).json({
       message: "Voice-over role can only access scheduled, non-completed production tasks",
     });
     return true;
   }
-  if (role === "voice_over_training") {
+  if (isVoTraining && !isVo) {
     if (options.allowTraining && taskAllowedForVoTraining(task)) return false;
     res.status(403).json({
       message: "Voice-over training role can only download completed training tasks",
+    });
+    return true;
+  }
+  if (isVo && isVoTraining) {
+    if (
+      taskAllowedForVoiceOverSchedule(task) ||
+      (options.allowTraining && taskAllowedForVoTraining(task))
+    ) {
+      return false;
+    }
+    res.status(403).json({
+      message: "Not authorized for this voice-over task",
     });
     return true;
   }
@@ -261,11 +283,21 @@ exports.getTasks = async (req, res) => {
 
     const bucket = typeof req.query.bucket === "string" ? req.query.bucket.trim() : "";
 
-    if (req.user.role === "voice_over" && bucket !== "schedule") {
-      return res.status(403).json({ message: "Not authorized to load this task list" });
-    }
-    if (req.user.role === "voice_over_training" && bucket !== "vo-training") {
-      return res.status(403).json({ message: "Not authorized to load this task list" });
+    if (!isProductionStaff(req.user)) {
+      const roles = getUserRoles(req.user);
+      const canSchedule = roles.includes("voice_over");
+      const canTraining = roles.includes("voice_over_training");
+      if (canSchedule || canTraining) {
+        if (bucket === "schedule" && !canSchedule) {
+          return res.status(403).json({ message: "Not authorized to load this task list" });
+        }
+        if (bucket === "vo-training" && !canTraining) {
+          return res.status(403).json({ message: "Not authorized to load this task list" });
+        }
+        if (bucket !== "schedule" && bucket !== "vo-training") {
+          return res.status(403).json({ message: "Not authorized to load this task list" });
+        }
+      }
     }
 
     let limit;
@@ -367,13 +399,16 @@ exports.updateTask = async (req, res) => {
     const task = await VideoTask.findById(req.params.id);
     if (!task) return res.status(404).json({ message: "Task not found" });
 
-    const role = req.user?.role;
+    const roles = getUserRoles(req.user);
+    const voOnly =
+      !isProductionStaff(req.user) &&
+      (roles.includes("voice_over") || roles.includes("voice_over_training"));
 
-    if (role === "voice_over_training") {
+    if (voOnly && roles.includes("voice_over_training") && !roles.includes("voice_over")) {
       return res.status(403).json({ message: "Not authorized to update tasks" });
     }
 
-    if (role === "voice_over") {
+    if (voOnly && roles.includes("voice_over")) {
       if (rejectVoiceOverOutOfScope(req, res, task)) return;
 
       const { title, script } = req.body;

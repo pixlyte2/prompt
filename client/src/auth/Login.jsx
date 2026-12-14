@@ -1,5 +1,6 @@
 import { useState, useId, Suspense, lazy } from "react";
 import api, { saveAuth } from "../utils/api";
+import { ROLE_HOME, primaryRole } from "../utils/roles";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
@@ -23,14 +24,6 @@ import { useDarkMode } from "../contexts/DarkModeContext";
 import CreatorAILogo from "../components/CreatorAILogo";
 
 const LoginScene = lazy(() => import("../components/LoginScene"));
-
-const ROLE_HOME = {
-  admin: "/admin",
-  content_manager: "/content/prompts",
-  viewer: "/viewer",
-  voice_over: "/admin/voice-over",
-  voice_over_training: "/admin/voice-over",
-};
 
 /** Labels aligned with AdminLayout, TrendingHub, Help, and YouTubeAnalytics */
 const BRAND_FEATURES = [
@@ -116,15 +109,27 @@ export default function Login() {
       setLoading(true);
       const res = await api.post("/auth/login", { email: email.trim(), password });
 
-      saveAuth(res.data.token, res.data.role, {
-        name: res.data.name || email.split("@")[0],
-        email: email.trim(),
-      });
+      const roles = res.data.roles?.length
+        ? res.data.roles
+        : res.data.role
+          ? [res.data.role]
+          : [];
+      const role = primaryRole(roles);
+
+      saveAuth(
+        res.data.token,
+        role,
+        {
+          name: res.data.name || email.split("@")[0],
+          email: email.trim(),
+        },
+        roles
+      );
 
       toast.dismiss();
       toast.success("Welcome back!");
 
-      const home = ROLE_HOME[res.data.role];
+      const home = ROLE_HOME[role];
       if (home) {
         setTimeout(() => navigate(home), 400);
       }

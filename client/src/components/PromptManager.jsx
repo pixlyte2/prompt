@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import { Copy, Pencil, Trash2, Download, Eye, Plus, Search, X } from "lucide-react";
 import api from "../services/api";
-import { getRole } from "../utils/api";
+import { hasRole } from "../utils/api";
 import ConfirmModal from "../components/ConfirmModal";
 import PromptFormModal from "../components/PromptFormModal";
 import useLoading from "../hooks/useLoading";
@@ -10,7 +10,8 @@ import PageSectionLoader from "../components/PageSectionLoader";
 import { addRecentPrompt } from "../utils/cache";
 
 export default function PromptManager() {
-  const role = getRole();
+  const canEditPrompts = hasRole("admin", "content_manager");
+  const isAdmin = hasRole("admin");
   const [prompts, setPrompts] = useState([]);
   const [channels, setChannels] = useState([]);
   const [search, setSearch] = useState("");
@@ -150,7 +151,7 @@ export default function PromptManager() {
               </button>
             </>
           )}
-          {(role === "admin" || role === "content_manager") && (
+          {canEditPrompts && (
             <button onClick={() => { setSelectedPrompt(null); setShowFormModal(true); }} className="buffer-button-primary text-sm py-2 flex items-center gap-1.5 ml-auto">
               <Plus size={16} /> New Prompt
             </button>
@@ -260,12 +261,12 @@ export default function PromptManager() {
                       <button onClick={() => copyText(p.promptText, p)} className="p-1.5 rounded-md text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20" title="Copy">
                         <Copy size={14} />
                       </button>
-                      {(role === "admin" || role === "content_manager") && (
+                      {canEditPrompts && (
                         <button onClick={() => { setSelectedPrompt(p); setShowFormModal(true); }} className="p-1.5 rounded-md text-gray-400 dark:text-gray-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20" title="Edit">
                           <Pencil size={14} />
                         </button>
                       )}
-                      {role === "admin" && (
+                      {isAdmin && (
                         <button onClick={() => { setPromptToDelete(p); setDeleteModalOpen(true); }} className="p-1.5 rounded-md text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20" title="Delete">
                           <Trash2 size={14} />
                         </button>

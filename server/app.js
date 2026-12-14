@@ -25,6 +25,8 @@ const mediaCategoryRoutes = require("./routes/mediaCategoryRoutes");
 const mediaEntryRoutes    = require("./routes/mediaEntryRoutes");
 const channelPlanRoutes = require("./routes/channelPlanRoutes");
 const channelPlanWorkLogRoutes = require("./routes/channelPlanWorkLogRoutes");
+const publishTaskRoutes = require("./routes/publishTaskRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 
 const VideoTask = require("./models/VideoTask");
 const ChannelPlan = require("./models/ChannelPlan");
@@ -90,6 +92,8 @@ app.use("/api/media-categories", mediaCategoryRoutes);
 app.use("/api/media-entries",    mediaEntryRoutes);
 app.use("/api/channel-plans", channelPlanRoutes);
 app.use("/api/channel-plan-work-logs", channelPlanWorkLogRoutes);
+app.use("/api/publish-tasks", publishTaskRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 /**
  * 🧪 Health Check

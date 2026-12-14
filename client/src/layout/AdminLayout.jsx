@@ -3,8 +3,8 @@ import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
 import AssistantWidget from "../components/AssistantWidget";
 import WeekOverviewPanel from "../components/WeekOverviewPanel";
-import { BarChart3, Users, FileText, MessageSquare, HelpCircle, TrendingUp, LayoutDashboard, Youtube, Mic, LineChart, Film, CalendarDays } from "lucide-react";
-import { getRole } from "../utils/api";
+import { BarChart3, Users, FileText, MessageSquare, HelpCircle, TrendingUp, LayoutDashboard, Mic, LineChart, Film, CalendarDays, Send } from "lucide-react";
+import { hasRole } from "../utils/api";
 
 const adminMenu = [
   { label: "Dashboard", path: "/admin", icon: BarChart3 },
@@ -13,6 +13,7 @@ const adminMenu = [
   { label: "AI Chat", path: "/admin/ai-chat", icon: MessageSquare },
   { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
   { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
+  { label: "Publish", path: "/admin/publish", icon: Send },
   { label: "Channel Planner", path: "/admin/channel-planner", icon: CalendarDays },
   { label: "Voice-over", path: "/admin/voice-over", icon: Mic },
   { label: "LinkVault", path: "/admin/link-vault", icon: Film },
@@ -26,10 +27,33 @@ export const contentManagerMenu = [
   { label: "Prompts", path: "/content/prompts", icon: FileText },
   { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
   { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
+  { label: "Publish", path: "/admin/publish", icon: Send },
   { label: "Channel Planner", path: "/admin/channel-planner", icon: CalendarDays },
   { label: "LinkVault", path: "/admin/link-vault", icon: Film },
   { label: "Help", path: "/admin/help", icon: HelpCircle },
 ];
+
+export const publisherMenu = [
+  { label: "Publish", path: "/admin/publish", icon: Send },
+  { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
+  { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
+  { label: "Channel Planner", path: "/admin/channel-planner", icon: CalendarDays },
+  { label: "LinkVault", path: "/admin/link-vault", icon: Film },
+  { label: "Help", path: "/admin/help", icon: HelpCircle },
+];
+
+function mergeMenus(...menus) {
+  const seen = new Set();
+  const out = [];
+  for (const menu of menus) {
+    for (const item of menu) {
+      if (seen.has(item.path)) continue;
+      seen.add(item.path);
+      out.push(item);
+    }
+  }
+  return out;
+}
 
 export default function AdminLayout({
   title,
@@ -60,15 +84,28 @@ export default function AdminLayout({
     setWeekPanelCollapsed((prev) => !prev);
   };
 
-  const role = getRole();
-  const isVoLimitedRole = role === "voice_over" || role === "voice_over_training";
-  const isContentManager = role === "content_manager";
+  const isAdmin = hasRole("admin");
+  const isContentManager = hasRole("content_manager");
+  const isPublisher = hasRole("publisher");
+  const hasVoiceOver = hasRole("voice_over") || hasRole("voice_over_training");
+  const isVoLimitedRole =
+    !isAdmin && !isContentManager && !isPublisher && hasVoiceOver;
+
   const sidebarMenu = useMemo(() => {
+    if (isAdmin) return adminMenu;
+
+    const parts = [];
+    if (isContentManager) parts.push(contentManagerMenu);
+    else if (isPublisher) parts.push(publisherMenu);
+    if (hasVoiceOver) parts.push(voiceOverMenu);
+    if (parts.length) return mergeMenus(...parts);
+
     if (isVoLimitedRole) return voiceOverMenu;
-    if (isContentManager) return contentManagerMenu;
     return adminMenu;
-  }, [isVoLimitedRole, isContentManager]);
-  const showAssistant = !isVoLimitedRole && !isContentManager;
+  }, [isAdmin, isContentManager, isPublisher, hasVoiceOver, isVoLimitedRole]);
+
+  const showAssistant = isAdmin;
+  const showWeekPanel = !isVoLimitedRole;
 
   return (
     <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
@@ -103,7 +140,7 @@ export default function AdminLayout({
           {showAssistant ? <AssistantWidget /> : null}
         </div>
 
-        {!isVoLimitedRole && (
+        {showWeekPanel && (
           <WeekOverviewPanel
             isCollapsed={weekPanelCollapsed}
             onToggleCollapse={handleToggleWeekPanel}

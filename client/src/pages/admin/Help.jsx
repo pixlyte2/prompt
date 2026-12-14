@@ -13,6 +13,7 @@ import {
   LineChart,
   Menu,
   Database,
+  Send,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 
@@ -26,6 +27,7 @@ export default function Help() {
         "Overview: tap the stat tiles for Prompts, Users, or Prompt Types (counts come from the server).",
         "Channels are managed under Prompts → Channels (same data as the Channels count).",
         "Delivery Monitor: today’s scheduled video tasks grouped by assignee, with workload-style counts.",
+        "Publish queue: open in-progress publish tasks with a quick link to the Publish screen.",
       ],
     },
     {
@@ -34,8 +36,8 @@ export default function Help() {
       color: "text-blue-600",
       items: [
         "Invite and manage team accounts from the Users screen.",
-        "Roles: Admin (full console), Content Manager (prompts plus Production Hub, Trending Hub, Channel Planner, Link Vault, and Help), Viewer (prompt library only), Voice Over (Voice-over Schedule tab only), and Voice Over Training (VO Training tab only).",
-        "Assign roles when adding or editing a user; limited roles use the same login page and only see their allowed areas.",
+        "Roles: Admin (full console), Content Manager (prompts plus Production Hub, Publish, Trending Hub, Channel Planner, Link Vault, and Help), Publisher (Publish, Production Hub, Trending Hub, Channel Planner, Link Vault, and Help), Viewer (prompt library only), Voice Over (Voice-over Schedule tab only), and Voice Over Training (VO Training tab only).",
+        "Assign one or more roles when adding or editing a user; limited roles use the same login page and only see their allowed areas.",
       ],
     },
     {
@@ -77,6 +79,17 @@ export default function Help() {
         "Task board grouped by scheduled date (plus backlog): Long/Short pills, platform, notes, script, and optional voice-over audio.",
         "Each date group has assignee filter pills for Content Managers (Unassigned included) with Long/Short counts—click to filter tasks in that group.",
         "Tasks with a script show a word-count pill (e.g. 450w). Use Add Content to create or edit tasks, or push from Trending Hub Schedule.",
+      ],
+    },
+    {
+      title: "Publish",
+      icon: Send,
+      color: "text-primary-600",
+      items: [
+        "In Progress / Completed tabs for YouTube publish work (Production Hub tasks or Posters).",
+        "Admins and Content Managers add tasks with title, description, and tags; assignees are active publishers with equal daily distribution.",
+        "Poster tasks get an auto-generated ID (e.g. P-1001). Assigned publishers see tasks here, on the Dashboard queue (admins), and in the notification bell.",
+        "Publishers mark a task Completed when publishing is done.",
       ],
     },
     {
@@ -123,7 +136,7 @@ export default function Help() {
       <div className="buffer-card overflow-y-auto p-4 custom-scrollbar">
 
         <p className="text-sm text-gray-600 dark:text-gray-400 mb-4 max-w-3xl">
-          The left sidebar matches this order: Dashboard, Users, Prompts, AI Chat, Trending Hub, Production Hub, Voice-over,
+          The left sidebar matches this order: Dashboard, Users, Prompts, AI Chat, Trending Hub, Production Hub, Publish, Voice-over,
           YouTube Analytics, and Help. Collapse the sidebar with the chevron on its edge; the choice is remembered on this device.
         </p>
 

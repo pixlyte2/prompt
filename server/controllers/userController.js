@@ -1,20 +1,31 @@
 const User = require("../models/user");
 const bcrypt = require("bcryptjs");
+const {
+  ASSIGNABLE_ROLES,
+  normalizeRoles,
+  primaryRole,
+  getUserRoles,
+  roleQuery,
+} = require("../utils/roles");
 
-const ASSIGNABLE_ROLES = [
-  "admin",
-  "content_manager",
-  "viewer",
-  "voice_over",
-  "voice_over_training",
-];
+function parseRolesInput(body) {
+  if (body.roles !== undefined) return normalizeRoles(body.roles);
+  if (body.role !== undefined) return normalizeRoles([body.role]);
+  return null;
+}
+
+function assertAssignable(roles) {
+  if (!roles.length) return "At least one role is required";
+  if (roles.some((r) => !ASSIGNABLE_ROLES.includes(r))) return "Invalid role";
+  return null;
+}
 
 const createUser = async (req, res) => {
   try {
-    const { name, email, password, role, active } = req.body;
-
-    if (!ASSIGNABLE_ROLES.includes(role))
-      return res.status(400).json({ message: "Invalid role" });
+    const { name, email, password, active } = req.body;
+    const roles = parseRolesInput(req.body) || ["viewer"];
+    const invalid = assertAssignable(roles);
+    if (invalid) return res.status(400).json({ message: invalid });
 
     const hash = await bcrypt.hash(password, 10);
 
@@ -22,9 +33,10 @@ const createUser = async (req, res) => {
       name,
       email,
       password: hash,
-      role,
+      roles,
+      role: primaryRole(roles),
       companyId: req.user.companyId,
-      active: active !== false
+      active: active !== false,
     });
 
     res.json({
@@ -32,7 +44,8 @@ const createUser = async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
-      active: user.active !== false
+      roles: getUserRoles(user),
+      active: user.active !== false,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -44,14 +57,21 @@ const getUsers = async (req, res) => {
     { companyId: req.user.companyId },
     "-password"
   );
-  res.json(users);
+  res.json(
+    users.map((u) => {
+      const obj = u.toObject();
+      obj.roles = getUserRoles(obj);
+      obj.role = primaryRole(obj.roles);
+      return obj;
+    })
+  );
 };
 
 const getContentManagers = async (req, res) => {
   try {
     const users = await User.find({
       companyId: req.user.companyId,
-      role: "content_manager",
+      ...roleQuery("content_manager"),
       // Legacy users predate the `active` field; absent means active.
       active: { $ne: false },
     })
@@ -66,14 +86,14 @@ const getContentManagers = async (req, res) => {
 const deleteUser = async (req, res) => {
   await User.findOneAndDelete({
     _id: req.params.id,
-    companyId: req.user.companyId
+    companyId: req.user.companyId,
   });
   res.json({ message: "User deleted" });
 };
 
 const updateUser = async (req, res) => {
   try {
-    const { name, email, password, role, active } = req.body;
+    const { name, email, password, active } = req.body;
 
     const user = await User.findOne({
       _id: req.params.id,
@@ -83,7 +103,8 @@ const updateUser = async (req, res) => {
       return res.status(404).json({ message: "User not found" });
     }
 
-    if (user.role === "superadmin") {
+    const existingRoles = getUserRoles(user);
+    if (existingRoles.includes("superadmin")) {
       return res.status(403).json({ message: "Cannot edit this account" });
     }
 
@@ -101,11 +122,12 @@ const updateUser = async (req, res) => {
       user.email = e;
     }
 
-    if (role !== undefined && user.role !== "admin") {
-      if (!ASSIGNABLE_ROLES.includes(role)) {
-        return res.status(400).json({ message: "Invalid role" });
-      }
-      user.role = role;
+    const nextRoles = parseRolesInput(req.body);
+    if (nextRoles && !existingRoles.includes("admin")) {
+      const invalid = assertAssignable(nextRoles);
+      if (invalid) return res.status(400).json({ message: invalid });
+      user.roles = nextRoles;
+      user.role = primaryRole(nextRoles);
     }
 
     if (password != null && String(password).trim()) {
@@ -120,6 +142,8 @@ const updateUser = async (req, res) => {
 
     const out = user.toObject();
     delete out.password;
+    out.roles = getUserRoles(out);
+    out.role = primaryRole(out.roles);
     res.json(out);
   } catch (err) {
     res.status(500).json({ message: err.message });

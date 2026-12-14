@@ -12,6 +12,7 @@ import {
   Zap,
   ScrollText,
   Mic,
+  Send,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 import api from "../../services/api";
@@ -286,6 +287,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [videoTasks, setVideoTasks] = useState([]);
   const [tasksLoading, setTasksLoading] = useState(true);
+  const [publishTasks, setPublishTasks] = useState([]);
+  const [publishLoading, setPublishLoading] = useState(true);
 
   const loadVideoTasks = useCallback(async () => {
     try {
@@ -295,6 +298,18 @@ export default function Dashboard() {
       console.error("Failed to load video tasks", err);
     } finally {
       setTasksLoading(false);
+    }
+  }, []);
+
+  const loadPublishTasks = useCallback(async () => {
+    try {
+      const { data } = await api.get("/publish-tasks?bucket=in_progress");
+      setPublishTasks(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to load publish tasks", err);
+      setPublishTasks([]);
+    } finally {
+      setPublishLoading(false);
     }
   }, []);
 
@@ -342,7 +357,8 @@ export default function Dashboard() {
   useEffect(() => {
     loadStats();
     loadVideoTasks();
-  }, [loadStats, loadVideoTasks]);
+    loadPublishTasks();
+  }, [loadStats, loadVideoTasks, loadPublishTasks]);
 
 
   const hour = new Date().getHours();
@@ -451,6 +467,67 @@ export default function Dashboard() {
               )}
             </div>
           )}
+
+          <div className="flex-shrink-0 flex flex-col gap-2 mb-2 min-h-0">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <Send size={12} className="text-primary-500" aria-hidden />
+                <span className="text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+                  Publish Queue
+                  <span className="h-3 w-px bg-gray-300 dark:bg-gray-700 mx-1" />
+                  <span className="opacity-60 tabular-nums">{publishTasks.length} open</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/admin/publish")}
+                className="flex items-center gap-1 text-[9px] font-black text-primary-600 dark:text-primary-400 uppercase tracking-tighter hover:underline"
+              >
+                Publish
+                <ChevronRight size={10} />
+              </button>
+            </div>
+            {publishLoading ? (
+              <PipelineSkeleton />
+            ) : publishTasks.length === 0 ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 px-1">No in-progress publish tasks.</p>
+            ) : (
+              <div className="rounded-xl border border-gray-200/80 dark:border-gray-700/60 bg-white/70 dark:bg-gray-900/50 divide-y divide-gray-100 dark:divide-gray-800 max-h-[180px] overflow-y-auto custom-scrollbar">
+                {publishTasks.slice(0, 8).map((t) => {
+                  const who =
+                    (t.assignedTo && typeof t.assignedTo === "object"
+                      ? t.assignedTo.name || t.assignedTo.email
+                      : t.assignedToName) || "Publisher";
+                  const typeLabel =
+                    t.taskType === "poster"
+                      ? `P-${t.posterId ?? "—"}`
+                      : t.videoTask?.customVideoId != null
+                        ? `PH #${t.videoTask.customVideoId}`
+                        : "PH";
+                  return (
+                    <button
+                      key={t._id}
+                      type="button"
+                      onClick={() => navigate("/admin/publish")}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-gray-50/80 dark:hover:bg-black/30 transition-colors"
+                    >
+                      <span className="text-[9px] font-black uppercase tracking-tighter px-1.5 py-0.5 rounded-full border bg-primary-50 text-primary-700 border-primary-200/60 dark:bg-primary-950/40 dark:text-primary-300 dark:border-primary-800/50 flex-shrink-0">
+                        {typeLabel}
+                      </span>
+                      <span className="flex-1 min-w-0 text-[11px] font-bold text-gray-900 dark:text-white truncate">
+                        {t.taskType === "poster"
+                          ? t.youtubeTitle || "Poster"
+                          : t.videoTask?.title || "Untitled Production Hub task"}
+                      </span>
+                      <span className="text-[10px] text-gray-500 dark:text-gray-400 flex-shrink-0 truncate max-w-[6rem]">
+                        {who}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </AdminLayout>

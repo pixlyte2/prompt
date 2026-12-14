@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const ChannelPlan = require("../models/ChannelPlan");
 const Channel = require("../models/channel");
 const User = require("../models/user");
+const { roleQuery } = require("../utils/roles");
 
 const BUCKETS = new Set(["schedule", "completed"]);
 const DATE_SORT = new Set(["asc", "desc"]);
@@ -227,7 +228,7 @@ async function validateReferences(channelId, assignedTo, req) {
     const user = await User.findOne({
       _id: assignedTo,
       companyId: req.user.companyId,
-      role: "content_manager",
+      ...roleQuery("content_manager"),
       active: { $ne: false },
     }).lean();
     if (!user) {

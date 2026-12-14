@@ -20,6 +20,7 @@ api.interceptors.response.use(
     if (error.response && error.response.status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("role");
+      localStorage.removeItem("roles");
       localStorage.removeItem("user");
       window.location.href = "/login";
     }
@@ -65,9 +66,12 @@ const cachedApi = {
   }
 };
 
-export const saveAuth = (token, role) => {
+export const saveAuth = (token, role, _user, roles) => {
   localStorage.setItem("token", token);
   localStorage.setItem("role", role);
+  if (roles?.length) {
+    localStorage.setItem("roles", JSON.stringify(roles));
+  }
 };
 
 export const getToken = () => localStorage.getItem("token");
@@ -76,6 +80,7 @@ export const getRole = () => localStorage.getItem("role");
 export const logout = () => {
   localStorage.removeItem("token");
   localStorage.removeItem("role");
+  localStorage.removeItem("roles");
 };
 
 export default cachedApi;

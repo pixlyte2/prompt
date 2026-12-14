@@ -21,6 +21,7 @@ import Dashboard from "./pages/superadmin/Dashboard";
 import PromptTypes from "./pages/admin/PromptTypes";
 import TrendingHub from "./pages/admin/TrendingHub";
 import ProductionHub from "./pages/admin/ProductionHub";
+import Publish from "./pages/admin/Publish";
 import VoiceOver from "./pages/admin/VoiceOver";
 import YouTubeAnalytics from "./pages/admin/YouTubeAnalytics";
 import NotFound from "./pages/NotFound";
@@ -141,7 +142,7 @@ export default function App() {
         <Route
           path="/admin/trending-hub"
           element={
-            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
               <TrendingHub />
             </PrivateRoute>
           }
@@ -150,17 +151,25 @@ export default function App() {
         <Route
           path="/admin/production-hub"
           element={
-            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
               <ProductionHub />
             </PrivateRoute>
           }
         />
-		
-		
+
+        <Route
+          path="/admin/publish"
+          element={
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
+              <Publish />
+            </PrivateRoute>
+          }
+        />
+
         <Route
           path="/admin/channel-planner"
           element={
-            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
               <ChannelPlanner />
             </PrivateRoute>
           }
@@ -179,7 +188,7 @@ export default function App() {
         <Route
           path="/admin/help"
           element={
-            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
               <Help />
             </PrivateRoute>
           }
@@ -197,7 +206,7 @@ export default function App() {
         <Route
           path="/admin/link-vault"
           element={
-            <PrivateRoute allowedRoles={["admin", "content_manager"]}>
+            <PrivateRoute allowedRoles={["admin", "content_manager", "publisher"]}>
               <MediaLibrary />
             </PrivateRoute>
           }

@@ -36,7 +36,7 @@ import AdminLayout from "../../layout/AdminLayout";
 import PageTabBar from "../../components/PageTabBar";
 import { AnalyzeButton, usePlannerCategories } from "../../components/ScheduleCategoryAnalysis";
 import api, { httpClient } from "../../services/api";
-import { getRole } from "../../utils/api";
+import { getRoles, hasRole } from "../../utils/api";
 import { countWords } from "../../utils/aiPromptUtils";
 import { downloadVoiceOverFile, uploadVoiceOverFile, validateVoiceOverFileSize } from "../../utils/voiceOverDownload";
 import { VOICE_OVER_ACCEPT, isVoiceOverFileAllowed, voiceOverFileTypeHint } from "../../constants/voiceOverFileTypes";
@@ -148,14 +148,36 @@ const SCHEDULE_FILTERS = (metrics) => [
   { value: "vo-ready", label: `VO Complete (${metrics.voCompleted})` },
 ];
 
-function getAllowedTabsForRole(role) {
-  if (role === "voice_over") return PAGE_TABS.filter((t) => t.id === "schedule");
-  if (role === "voice_over_training") return PAGE_TABS.filter((t) => t.id === "vo-training");
-  return PAGE_TABS;
+function getAllowedTabsForRoles(roles) {
+  const list = Array.isArray(roles) ? roles : [];
+  if (
+    list.includes("admin") ||
+    list.includes("content_manager") ||
+    list.includes("publisher")
+  ) {
+    return PAGE_TABS;
+  }
+  const tabs = [];
+  if (list.includes("voice_over")) {
+    tabs.push(...PAGE_TABS.filter((t) => t.id === "schedule"));
+  }
+  if (list.includes("voice_over_training")) {
+    tabs.push(...PAGE_TABS.filter((t) => t.id === "vo-training"));
+  }
+  return tabs.length ? tabs : PAGE_TABS;
 }
 
-function getDefaultTabForRole(role) {
-  if (role === "voice_over_training") return "vo-training";
+function getDefaultTabForRoles(roles) {
+  const list = Array.isArray(roles) ? roles : [];
+  if (
+    list.includes("admin") ||
+    list.includes("content_manager") ||
+    list.includes("publisher") ||
+    list.includes("voice_over")
+  ) {
+    return "schedule";
+  }
+  if (list.includes("voice_over_training")) return "vo-training";
   return "schedule";
 }
 
@@ -1171,9 +1193,10 @@ function DateSection({
 }
 
 export default function VoiceOver() {
-  const role = getRole();
-  const allowedTabs = useMemo(() => getAllowedTabsForRole(role), [role]);
-  const defaultTab = useMemo(() => getDefaultTabForRole(role), [role]);
+  const rolesKey = (getRoles() || []).join(",");
+  const roles = useMemo(() => (rolesKey ? rolesKey.split(",") : []), [rolesKey]);
+  const allowedTabs = useMemo(() => getAllowedTabsForRoles(roles), [roles]);
+  const defaultTab = useMemo(() => getDefaultTabForRoles(roles), [roles]);
 
   const [scheduleTasks, setScheduleTasks] = useState([]);
   const [trainingTasks, setTrainingTasks] = useState([]);
@@ -1340,7 +1363,10 @@ export default function VoiceOver() {
   }, [isTrainingTab, load, loadTraining]);
 
   useEffect(() => {
-    if (role === "voice_over_training") return;
+    const trainingOnly =
+      hasRole("voice_over_training") &&
+      !hasRole("admin", "content_manager", "publisher", "voice_over");
+    if (trainingOnly) return;
     load();
     return () => {
       // Clean up playing audio URL on unmount
@@ -1348,7 +1374,7 @@ export default function VoiceOver() {
         URL.revokeObjectURL(audioUrl);
       }
     };
-  }, [load, role]);
+  }, [load, roles]);
 
   useEffect(() => {
     if (pageTab === "vo-training") {

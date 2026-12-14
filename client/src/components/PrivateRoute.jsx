@@ -1,22 +1,13 @@
 import { Navigate } from "react-router-dom";
-import { getRole } from "../utils/api";
-
-/** Default landing route per role when the user hits a route they are not allowed to use */
-const ROLE_HOME = {
-  admin: "/admin",
-  content_manager: "/content/prompts",
-  viewer: "/viewer",
-  voice_over: "/admin/voice-over",
-  voice_over_training: "/admin/voice-over",
-  superadmin: "/superadmin",
-};
+import { getRoles } from "../utils/api";
+import { primaryRole, ROLE_HOME } from "../utils/roles";
 
 export default function PrivateRoute({ children, allowedRoles }) {
-  const role = getRole();
+  const roles = getRoles();
 
-  if (!role) return <Navigate to="/login" replace />;
-  if (!allowedRoles.includes(role)) {
-    const home = ROLE_HOME[role];
+  if (!roles.length) return <Navigate to="/login" replace />;
+  if (!roles.some((r) => allowedRoles.includes(r))) {
+    const home = ROLE_HOME[primaryRole(roles)];
     if (home) return <Navigate to={home} replace />;
     return <Navigate to="/login" replace />;
   }

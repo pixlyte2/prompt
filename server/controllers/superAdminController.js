@@ -101,6 +101,7 @@ const createAdminCompany = async (req, res) => {
       email,
       password: hash,
       role: "admin",
+      roles: ["admin"],
       companyId: company._id
     });
 

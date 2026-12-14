@@ -2009,11 +2009,14 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
   const activePlatform = autoPlatform || platform;
   const ytId = activePlatform === "youtube" ? extractYoutubeId(urlInput) : null;
   const isValidUrl = urlInput.trim().length > 0;
-  const hasContentType = contentType === "social" || contentType === "news";
-  const canSave = isValidUrl && title.trim() && Boolean(scheduledDate) && hasContentType;
+  const canSave = isValidUrl && title.trim() && Boolean(scheduledDate);
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (contentType !== "social" && contentType !== "news") {
+      setError("Select Social or News to save.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -2139,7 +2142,10 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
                   <button
                     key={opt.value}
                     type="button"
-                    onClick={() => setContentType(opt.value)}
+                    onClick={() => {
+                      setContentType(opt.value);
+                      setError("");
+                    }}
                     className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
                       isSelected
                         ? `${CONTENT_TYPE_PILL[opt.value]} border-current shadow-sm`
@@ -2151,9 +2157,6 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
                 );
               })}
             </div>
-            {!hasContentType && (
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1">Select Social or News to save.</p>
-            )}
           </div>
 
           {/* Format + Assignee (+ Date on desktop) — equal columns, controls fill width */}

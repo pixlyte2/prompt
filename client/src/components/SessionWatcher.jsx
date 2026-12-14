@@ -95,7 +95,7 @@ export default function SessionWatcher() {
       const oldUserStr = localStorage.getItem("user");
       const parsedUser = oldUserStr ? JSON.parse(oldUserStr) : null;
 
-      saveAuth(token, role, parsedUser);
+      saveAuth(token, role, parsedUser, res.data.roles);
       toast.success("Session extended successfully!");
       setIsOpen(false);
     } catch (error) {

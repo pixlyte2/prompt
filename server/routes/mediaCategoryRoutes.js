@@ -11,8 +11,8 @@ const allowRoles  = require("../middleware/roleMiddleware");
 const router = express.Router();
 
 router.get("/",       protect,                       getCategories);
-router.post("/",      protect, allowRoles("admin", "content_manager"),  createCategory);
-router.put("/:id",    protect, allowRoles("admin", "content_manager"),  updateCategory);
-router.delete("/:id", protect, allowRoles("admin", "content_manager"),  deleteCategory);
+router.post("/",      protect, allowRoles("admin", "content_manager", "publisher"),  createCategory);
+router.put("/:id",    protect, allowRoles("admin", "content_manager", "publisher"),  updateCategory);
+router.delete("/:id", protect, allowRoles("admin", "content_manager", "publisher"),  deleteCategory);
 
 module.exports = router;

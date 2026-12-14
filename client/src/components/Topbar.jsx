@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Clock, Eraser, ChevronDown, LogOut, Trash2, Sun, Moon, Menu } from "lucide-react";
+import { Clock, Eraser, ChevronDown, LogOut, Trash2, Sun, Moon, Menu, Bell } from "lucide-react";
 import { clearCache, clearRecentPrompts } from "../utils/cache";
 import { toast } from "react-hot-toast";
 import HistoryModal from "./HistoryModal";
 import UserAvatar from "./UserAvatar";
-import { getUser, getRole, logout } from "../utils/api";
+import NotificationDrawer, { useNotificationUnread } from "./NotificationDrawer";
+import { getUser, hasRole, logout } from "../utils/api";
 import { useNavigate } from "react-router-dom";
 import { useDarkMode } from "../contexts/DarkModeContext";
 
@@ -12,11 +13,13 @@ export default function Topbar({ title = "Dashboard", icon: Icon, onCacheClear, 
   const [showHistory, setShowHistory] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const { isDark, toggleDarkMode } = useDarkMode();
 
   const navigate = useNavigate();
   const user = getUser();
-  const role = getRole();
+  const showNotifBell = hasRole("admin", "content_manager", "publisher");
+  const { unread: notifUnread, setUnread: setNotifUnread } = useNotificationUnread(showNotifBell);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -49,7 +52,9 @@ export default function Topbar({ title = "Dashboard", icon: Icon, onCacheClear, 
     }
   })();
 
-  const isVoiceOverRole = role === "voice_over" || role === "voice_over_training";
+  const isVoiceOverRole =
+    !hasRole("admin", "content_manager", "publisher") &&
+    hasRole("voice_over", "voice_over_training");
 
   const handleLogout = () => {
     logout();
@@ -128,6 +133,30 @@ export default function Topbar({ title = "Dashboard", icon: Icon, onCacheClear, 
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
+            {showNotifBell && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUserMenu(false);
+                  setShowNotifications((v) => !v);
+                }}
+                className="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+                title={notifUnread > 0 ? `Notifications (${notifUnread})` : "Notifications"}
+                aria-label={
+                  notifUnread > 0
+                    ? `Notifications, ${notifUnread > 99 ? "99+" : notifUnread} unread`
+                    : "Notifications"
+                }
+              >
+                <Bell size={18} />
+                {notifUnread > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 text-[10px] leading-none px-1 py-0.5 bg-primary-500 text-white rounded-full min-w-[1rem] text-center">
+                    {notifUnread > 99 ? "99+" : notifUnread}
+                  </span>
+                )}
+              </button>
+            )}
+
             {!isVoiceOverRole && (
               <>
                 <button
@@ -202,6 +231,12 @@ export default function Topbar({ title = "Dashboard", icon: Icon, onCacheClear, 
       </div>
 
       {showHistory && <HistoryModal onClose={() => setShowHistory(false)} />}
+
+      <NotificationDrawer
+        open={showNotifications}
+        onClose={() => setShowNotifications(false)}
+        onUnreadChange={setNotifUnread}
+      />
 
       {showClearConfirm && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
