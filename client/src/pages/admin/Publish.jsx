@@ -20,6 +20,8 @@ import {
   Filter,
   Calendar,
   Clock,
+  ChevronRight,
+  Circle,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 import ConfirmModal from "../../components/ConfirmModal";
@@ -30,13 +32,11 @@ import {
   assigneeCapsuleLabel,
 } from "../../utils/videoTaskAssignees";
 
-const OVERDUE_TICK_MS = 30_000;
+const RELATIVE_AGE_TICK_MS = 30_000;
 const ASSIGNEE_PILL =
   "inline-flex items-center justify-center shrink-0 max-w-[7rem] truncate px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide border border-transparent shadow-sm min-h-[22px] sm:min-h-[26px]";
 const CREATED_PILL =
   "inline-flex items-center gap-1 shrink-0 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-semibold tabular-nums bg-gray-100 text-gray-600 dark:bg-gray-700/80 dark:text-gray-300 border border-transparent shadow-sm min-h-[22px] sm:min-h-[26px]";
-const OVERDUE_PILL =
-  "inline-flex items-center gap-1 shrink-0 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-bold tabular-nums bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50 shadow-sm min-h-[22px] sm:min-h-[26px]";
 
 const TITLE_SNIPPET_LEN = 90;
 
@@ -137,6 +137,45 @@ function formatWhenLong(d) {
   });
 }
 
+/** YYYY-MM-DD local key — same as Production Hub */
+function toDateKey(d) {
+  if (!d || d === "null" || d === "undefined") return "";
+  const dt = new Date(d);
+  if (Number.isNaN(dt.getTime())) return "";
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+function formatDateLabel(key) {
+  if (!key || key === "no-date") return "No date";
+  const d = new Date(`${key}T00:00:00`);
+  const today = new Date();
+  const todayKey = toDateKey(today);
+  const tmrw = new Date(today);
+  tmrw.setDate(tmrw.getDate() + 1);
+  const tmrwKey = toDateKey(tmrw);
+  const yest = new Date(today);
+  yest.setDate(yest.getDate() - 1);
+  const yestKey = toDateKey(yest);
+  const label = d.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+  });
+  if (key === todayKey) return `Today — ${label}`;
+  if (key === tmrwKey) return `Tomorrow — ${label}`;
+  if (key === yestKey) return `Yesterday — ${label}`;
+  return label;
+}
+
+/** Completed bucket date: completedAt → updatedAt → no-date (PH-style fallback). */
+function completedDateKey(task) {
+  const fromCompleted = toDateKey(task?.completedAt);
+  if (fromCompleted) return fromCompleted;
+  const fromUpdated = toDateKey(task?.updatedAt);
+  if (fromUpdated) return fromUpdated;
+  return "no-date";
+}
+
 /** Compact relative age from a timestamp (e.g. "just now", "30m ago", "2h ago"). */
 function formatRelativeAge(d, nowMs = Date.now()) {
   const t = new Date(d).getTime();
@@ -147,20 +186,6 @@ function formatRelativeAge(d, nowMs = Date.now()) {
   if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
   if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}d ago`;
   return formatWhenLong(d);
-}
-
-/**
- * Overdue urgency from createdAt for in-progress publish tasks.
- * Age since creation → "30m overdue", "2h overdue", "3d overdue".
- */
-function formatOverdueAge(d, nowMs = Date.now()) {
-  const t = new Date(d).getTime();
-  if (Number.isNaN(t)) return null;
-  const sec = Math.max(0, Math.floor((nowMs - t) / 1000));
-  if (sec < 60) return "<1m overdue";
-  if (sec < 3600) return `${Math.floor(sec / 60)}m overdue`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h overdue`;
-  return `${Math.floor(sec / 86400)}d overdue`;
 }
 
 function assigneeLabel(task) {
@@ -349,7 +374,8 @@ function PublishFormModal({ open, onClose, onSaved, editTask }) {
           youtubeTags,
         };
         if (taskType === "production_hub") payload.videoTaskId = videoTaskId;
-        if (suggested?._id) payload.assignedTo = suggested._id;
+        // Omit assignedTo so the server applies round-robin at create time
+        // (avoids pinning a stale preview pick from when the modal opened).
         const { data } = await api.post("/publish-tasks", payload);
         toast.success(
           data.taskType === "poster"
@@ -387,7 +413,7 @@ function PublishFormModal({ open, onClose, onSaved, editTask }) {
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
               {isEdit
                 ? "Update YouTube title, description, and tags"
-                : "Production Hub or Poster · equal daily assignee distribution"}
+                : "Production Hub or Poster · round-robin assignee distribution"}
             </p>
           </div>
           <button
@@ -555,13 +581,13 @@ function PublishFormModal({ open, onClose, onSaved, editTask }) {
                     <User size={14} className="mt-0.5 text-blue-500 flex-shrink-0" />
                     <div className="min-w-0">
                       <p className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                        Assignee (equal daily distribution)
+                        Assignee (round-robin)
                       </p>
                       <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
                         {suggested?.name || suggested?.email || "No active publisher"}
                       </p>
                       <p className="text-[11px] text-gray-400 dark:text-gray-500 mt-0.5">
-                        Auto-picked so today’s publish work is spread evenly across active publishers.
+                        Preview of the next publisher in rotation. Final assignment is chosen on create.
                       </p>
                     </div>
                   </div>
@@ -847,7 +873,112 @@ function PublishPreviewModal({
   );
 }
 
-/* ─── Task row — PH density: ID + title | assignee + created + overdue + View ─── */
+/* ─── Completed date group — Production Hub DateGroup (history variant) ─── */
+function CompletedDateGroup({
+  dateKey,
+  tasks,
+  canManage,
+  isSelected,
+  onSelect,
+  onDeleteDate,
+  deletingDateKey,
+  onDeleteTask,
+  onPreview,
+  nowMs,
+  defaultOpen = false,
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const keyNorm = dateKey ?? "no-date";
+  const total = tasks.length;
+  const isDeleting = deletingDateKey === keyNorm;
+
+  return (
+    <div className="rounded-2xl border border-gray-100 dark:border-gray-700 border-l-[4px] border-l-emerald-500/50 overflow-hidden shadow-md shadow-gray-200/20 dark:shadow-black/20 bg-white/40 dark:bg-gray-900/40 backdrop-blur-sm">
+      <div className="flex items-center">
+        {canManage && (
+          <div className="pl-3 flex items-center">
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={(e) => {
+                e.stopPropagation();
+                onSelect(keyNorm, e.target.checked);
+              }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              aria-label={`Select ${formatDateLabel(dateKey)}`}
+            />
+          </div>
+        )}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setOpen(!open)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setOpen((v) => !v);
+            }
+          }}
+          className="w-full flex flex-wrap items-center gap-2 px-3 py-1.5 bg-emerald-50/30 dark:bg-emerald-950/5 backdrop-blur-md transition-colors hover:brightness-95 cursor-pointer select-none"
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <span
+              className="flex-shrink-0 text-gray-500 dark:text-gray-400 transition-transform duration-300"
+              style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)" }}
+            >
+              <ChevronRight size={14} />
+            </span>
+            <span className="text-sm font-black whitespace-nowrap truncate text-emerald-700 dark:text-emerald-400">
+              {formatDateLabel(dateKey)}
+            </span>
+            <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 tabular-nums shrink-0">
+              {total} {total === 1 ? "task" : "tasks"}
+            </span>
+          </div>
+
+          {canManage && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteDate(keyNorm, tasks);
+              }}
+              disabled={isDeleting || total === 0}
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-1 rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 hover:bg-red-200 dark:hover:bg-red-900/60 transition-colors shadow-sm disabled:opacity-50 shrink-0"
+              title={`Delete ${total} completed task${total === 1 ? "" : "s"} for this date`}
+            >
+              {isDeleting ? (
+                <Loader2 size={10} className="animate-spin" />
+              ) : (
+                <Trash2 size={10} />
+              )}
+              <span className="hidden sm:inline">Delete</span>
+              <span className="sm:hidden tabular-nums">{total}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {open && (
+        <div className="p-3 space-y-2 bg-gray-50/50 dark:bg-gray-800/20">
+          {tasks.map((t) => (
+            <PublishRow
+              key={t._id}
+              task={t}
+              canManage={canManage}
+              onDelete={onDeleteTask}
+              onPreview={onPreview}
+              nowMs={nowMs}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─── Task row — PH density: ID + title | assignee + created + View ─── */
 function PublishRow({ task, canManage, onDelete, onPreview, nowMs }) {
   const meta = typeMeta(task);
   const isDone = task.status === "completed";
@@ -860,11 +991,9 @@ function PublishRow({ task, canManage, onDelete, onPreview, nowMs }) {
   const pillKey = assigneePillKey(task);
   const createdExact = formatWhenLong(task.createdAt);
   const createdRelative = formatRelativeAge(task.createdAt, nowMs);
-  const overdueLabel =
-    !isDone && task.createdAt ? formatOverdueAge(task.createdAt, nowMs) : null;
 
   return (
-    <div className="group flex items-center gap-2 px-2.5 py-2 sm:py-1 bg-white dark:bg-gray-800/80 rounded-lg border border-gray-100 dark:border-gray-700/50 hover:border-blue-400/60 dark:hover:border-blue-700/60 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 transition-all duration-300 hover:shadow-sm">
+    <div className="group flex items-center gap-3 px-2.5 py-4 sm:py-3 min-h-[3.5rem] sm:min-h-[4.5rem] bg-white dark:bg-gray-800/80 rounded-lg border border-gray-100 dark:border-gray-700/50 hover:border-blue-400/60 dark:hover:border-blue-700/60 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 transition-all duration-300 hover:shadow-sm">
       <span
         className={`hidden sm:inline-flex flex-shrink-0 items-center justify-center px-3 py-1 rounded-full text-xs font-black shadow-sm min-h-[28px] ${meta.className}`}
         title={meta.full}
@@ -911,16 +1040,6 @@ function PublishRow({ task, canManage, onDelete, onPreview, nowMs }) {
           </span>
         )}
 
-        {overdueLabel && (
-          <span
-            className={OVERDUE_PILL}
-            title={`Open since ${createdExact}`}
-            aria-label={overdueLabel}
-          >
-            {overdueLabel}
-          </span>
-        )}
-
         <div className="flex items-center gap-0.5 opacity-60 sm:opacity-40 group-hover:opacity-100 transition-opacity">
           <button
             type="button"
@@ -961,13 +1080,22 @@ export default function Publish() {
   const [completingId, setCompletingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedDateKeys, setSelectedDateKeys] = useState([]);
+  const [deleteDateTarget, setDeleteDateTarget] = useState(null);
+  const [deletingDateKey, setDeletingDateKey] = useState(null);
+  const [isDeletingBulk, setIsDeletingBulk] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Live overdue / relative-created ticks while the page is open
+  // Live relative-created ticks while the page is open
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), OVERDUE_TICK_MS);
+    const id = setInterval(() => setNowMs(Date.now()), RELATIVE_AGE_TICK_MS);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    setSelectedDateKeys([]);
+    setDeleteDateTarget(null);
+  }, [viewMode]);
 
   const loadStats = useCallback(async () => {
     try {
@@ -1020,6 +1148,29 @@ export default function Publish() {
     });
   }, [tasks, search]);
 
+  const completedDateGroups = useMemo(() => {
+    if (viewMode !== "completed") return [];
+    const map = {};
+    filtered.forEach((t) => {
+      const key = completedDateKey(t);
+      if (!map[key]) map[key] = [];
+      map[key].push(t);
+    });
+    Object.values(map).forEach((arr) =>
+      arr.sort(
+        (a, b) =>
+          new Date(b.completedAt || b.updatedAt) - new Date(a.completedAt || a.updatedAt),
+      ),
+    );
+    return Object.keys(map)
+      .sort((a, b) => {
+        if (a === "no-date") return 1;
+        if (b === "no-date") return -1;
+        return b.localeCompare(a);
+      })
+      .map((key) => ({ key, tasks: map[key] }));
+  }, [viewMode, filtered]);
+
   const hasAnyTasks = stats.inProgress > 0 || stats.completed > 0;
 
   const refresh = useCallback(async () => {
@@ -1066,6 +1217,65 @@ export default function Publish() {
       toast.error(err.response?.data?.message || "Failed to delete");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleSelectDate = useCallback((key, checked) => {
+    const k = key === null ? "no-date" : key;
+    setSelectedDateKeys((prev) =>
+      checked ? [...prev, k] : prev.filter((item) => item !== k),
+    );
+  }, []);
+
+  const handleOpenDeleteDate = useCallback((dateKey, dateTasks) => {
+    if (!dateTasks?.length) return;
+    setDeleteDateTarget({ dateKey, tasks: dateTasks });
+  }, []);
+
+  const confirmDeleteDate = async () => {
+    if (!deleteDateTarget?.tasks?.length) return;
+    const { dateKey, tasks: dateTasks } = deleteDateTarget;
+    setDeletingDateKey(dateKey);
+    try {
+      const ids = dateTasks.map((t) => t._id);
+      await api.delete("/publish-tasks/bulk", { data: { ids } });
+      toast.success(
+        `Deleted ${ids.length} task${ids.length === 1 ? "" : "s"} for ${formatDateLabel(dateKey)}`,
+      );
+      setDeleteDateTarget(null);
+      setSelectedDateKeys((prev) => prev.filter((k) => k !== dateKey));
+      await refresh();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete date group");
+    } finally {
+      setDeletingDateKey(null);
+    }
+  };
+
+  const handleBulkDeleteSelectedDates = async () => {
+    if (selectedDateKeys.length === 0) return;
+    const tasksToDelete = filtered.filter(
+      (t) => t.status === "completed" && selectedDateKeys.includes(completedDateKey(t)),
+    );
+    if (tasksToDelete.length === 0) return;
+    if (
+      !window.confirm(
+        `Are you sure you want to delete all ${tasksToDelete.length} tasks in the selected date groups?`,
+      )
+    ) {
+      return;
+    }
+    setIsDeletingBulk(true);
+    try {
+      const ids = tasksToDelete.map((t) => t._id);
+      await api.delete("/publish-tasks/bulk", { data: { ids } });
+      toast.success(`Deleted ${tasksToDelete.length} tasks`);
+      setSelectedDateKeys([]);
+      await refresh();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete tasks");
+    } finally {
+      setIsDeletingBulk(false);
     }
   };
 
@@ -1177,7 +1387,11 @@ export default function Publish() {
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center py-16 text-center">
-            <CheckCircle2 size={32} className="text-emerald-400 mb-3" />
+            {viewMode === "completed" ? (
+              <Circle size={32} className="text-gray-300 dark:text-gray-600 mb-3" />
+            ) : (
+              <CheckCircle2 size={32} className="text-emerald-400 mb-3" />
+            )}
             <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">
               {search.trim()
                 ? "No matching tasks"
@@ -1192,6 +1406,65 @@ export default function Publish() {
                   ? "Add a Production Hub or Poster publish task."
                   : "Assigned tasks will appear here."}
             </p>
+          </div>
+        ) : viewMode === "completed" ? (
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 pb-20 sm:pb-2 custom-scrollbar">
+            {canManage && selectedDateKeys.length > 0 && (
+              <div className="sticky top-0 z-20 mb-3 p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-xl flex items-center justify-between shadow-sm animate-in fade-in slide-in-from-top-2 duration-300">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/40 flex items-center justify-center text-red-600 dark:text-red-400">
+                    <Trash2 size={16} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-red-700 dark:text-red-300">
+                      {selectedDateKeys.length} Date Group
+                      {selectedDateKeys.length === 1 ? "" : "s"} Selected
+                    </p>
+                    <p className="text-[10px] text-red-600/70 dark:text-red-400/70">
+                      All tasks within these dates will be deleted permanently
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDateKeys([])}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-gray-500 hover:bg-white dark:hover:bg-gray-800 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteSelectedDates}
+                    disabled={isDeletingBulk}
+                    className="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-all shadow-md shadow-red-500/20 disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {isDeletingBulk ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={14} />
+                    )}
+                    Delete Permanently
+                  </button>
+                </div>
+              </div>
+            )}
+            {completedDateGroups.map((g) => (
+              <CompletedDateGroup
+                key={g.key}
+                dateKey={g.key === "no-date" ? null : g.key}
+                tasks={g.tasks}
+                canManage={canManage}
+                isSelected={selectedDateKeys.includes(g.key)}
+                onSelect={handleSelectDate}
+                onDeleteDate={handleOpenDeleteDate}
+                deletingDateKey={deletingDateKey}
+                onDeleteTask={setDeleteTarget}
+                onPreview={setPreviewTask}
+                nowMs={nowMs}
+                defaultOpen={false}
+              />
+            ))}
           </div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 pb-20 sm:pb-2 custom-scrollbar">
@@ -1246,6 +1519,25 @@ export default function Publish() {
         loading={deleting}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteDateTarget)}
+        title={`Delete completed tasks for ${formatDateLabel(deleteDateTarget?.dateKey)}?`}
+        message={
+          deleteDateTarget
+            ? `Permanently delete ${deleteDateTarget.tasks.length} completed publish task${
+                deleteDateTarget.tasks.length === 1 ? "" : "s"
+              } from this date. This cannot be undone.`
+            : ""
+        }
+        confirmText="Delete"
+        danger
+        loading={Boolean(deletingDateKey)}
+        onConfirm={confirmDeleteDate}
+        onCancel={() => {
+          if (!deletingDateKey) setDeleteDateTarget(null);
+        }}
       />
     </AdminLayout>
   );

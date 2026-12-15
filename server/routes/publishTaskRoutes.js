@@ -13,6 +13,7 @@ router.get("/suggested-assignee", protect, managers, ctrl.getSuggestedAssignee);
 router.get("/eligible-video-tasks", protect, managers, ctrl.getEligibleVideoTasks);
 router.get("/", protect, staff, ctrl.getTasks);
 router.post("/", protect, managers, ctrl.createTask);
+router.delete("/bulk", protect, managers, ctrl.deleteManyTasks);
 router.put("/:id", protect, staff, ctrl.updateTask);
 router.delete("/:id", protect, managers, ctrl.deleteTask);
 

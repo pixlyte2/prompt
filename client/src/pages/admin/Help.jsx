@@ -87,7 +87,7 @@ export default function Help() {
       color: "text-primary-600",
       items: [
         "In Progress / Completed tabs for YouTube publish work (Production Hub tasks or Posters).",
-        "Admins and Content Managers add tasks with title, description, and tags; assignees are active publishers with equal daily distribution.",
+        "Admins and Content Managers add tasks with title, description, and tags; assignees are active publishers in round-robin order.",
         "Poster tasks get an auto-generated ID (e.g. P-1001). Assigned publishers see tasks here, on the Dashboard queue (admins), and in the notification bell.",
         "Publishers mark a task Completed when publishing is done.",
       ],

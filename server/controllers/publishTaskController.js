@@ -20,13 +20,11 @@ function isAdminOrCm(userLike) {
   return userHasAnyRole(userLike, "admin", "content_manager");
 }
 
-function startOfUtcDay(d = new Date()) {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-}
-
-function endOfUtcDay(d = new Date()) {
-  const s = startOfUtcDay(d);
-  return new Date(s.getTime() + 24 * 60 * 60 * 1000);
+function comparePublishers(a, b) {
+  const na = String(a.name || a.email || "").toLowerCase();
+  const nb = String(b.name || b.email || "").toLowerCase();
+  if (na !== nb) return na.localeCompare(nb);
+  return String(a._id).localeCompare(String(b._id));
 }
 
 async function listActivePublishers(companyId) {
@@ -35,14 +33,52 @@ async function listActivePublishers(companyId) {
     active: { $ne: false },
   };
   if (companyId) filter.companyId = companyId;
-  return User.find(filter).select("_id name email").sort({ name: 1 }).lean();
+  const publishers = await User.find(filter).select("_id name email").lean();
+  return publishers.sort(comparePublishers);
 }
 
 /**
- * Pick the publisher with the fewest publish tasks created today (UTC calendar day).
- * Ties break by name, then _id.
+ * Least-loaded publishers, with ties broken by continuing the sorted ring
+ * after `lastAssignedId` (true circular round-robin). Does not stick on #1.
+ * Exported for unit-style verification.
  */
-async function pickEqualDailyAssignee(companyId) {
+function pickRoundRobinFromCounts(publishers, countMap, lastAssignedId) {
+  if (!publishers.length) return null;
+
+  let minCount = Infinity;
+  for (const p of publishers) {
+    const c = countMap.get(String(p._id)) || 0;
+    if (c < minCount) minCount = c;
+  }
+
+  const candidateIds = new Set(
+    publishers
+      .filter((p) => (countMap.get(String(p._id)) || 0) === minCount)
+      .map((p) => String(p._id))
+  );
+
+  const lastId = lastAssignedId ? String(lastAssignedId) : "";
+  let startIdx = -1;
+  if (lastId) {
+    startIdx = publishers.findIndex((p) => String(p._id) === lastId);
+  }
+
+  // Walk the stable ring starting after the last assignee (or from index 0).
+  const n = publishers.length;
+  const from = startIdx >= 0 ? startIdx + 1 : 0;
+  for (let i = 0; i < n; i++) {
+    const p = publishers[(from + i) % n];
+    if (candidateIds.has(String(p._id))) return p;
+  }
+
+  return publishers[0];
+}
+
+/**
+ * Company-scoped round-robin across all publish tasks (not day-reset).
+ * Uses global load per publisher + next-in-ring after the most recent assignee.
+ */
+async function pickRoundRobinAssignee(companyId) {
   const publishers = await listActivePublishers(companyId);
   if (!publishers.length) {
     const err = new Error("No active publishers available to assign");
@@ -50,31 +86,35 @@ async function pickEqualDailyAssignee(companyId) {
     throw err;
   }
 
-  const dayStart = startOfUtcDay();
-  const dayEnd = endOfUtcDay();
-  const countFilter = {
-    createdAt: { $gte: dayStart, $lt: dayEnd },
-  };
+  const countFilter = {};
   if (companyId) countFilter.companyId = companyId;
 
-  const counts = await PublishTask.aggregate([
-    { $match: countFilter },
-    { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
+  const [counts, lastTask] = await Promise.all([
+    PublishTask.aggregate([
+      { $match: countFilter },
+      { $group: { _id: "$assignedTo", count: { $sum: 1 } } },
+    ]),
+    PublishTask.findOne(countFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .select("assignedTo")
+      .lean(),
   ]);
-  const countMap = new Map(counts.map((c) => [String(c._id), c.count]));
 
-  const ranked = [...publishers].sort((a, b) => {
-    const ca = countMap.get(String(a._id)) || 0;
-    const cb = countMap.get(String(b._id)) || 0;
-    if (ca !== cb) return ca - cb;
-    const na = String(a.name || a.email || "").toLowerCase();
-    const nb = String(b.name || b.email || "").toLowerCase();
-    if (na !== nb) return na.localeCompare(nb);
-    return String(a._id).localeCompare(String(b._id));
-  });
+  const countMap = new Map(
+    counts
+      .filter((c) => c._id != null)
+      .map((c) => [String(c._id), c.count])
+  );
 
-  return ranked[0];
+  return pickRoundRobinFromCounts(
+    publishers,
+    countMap,
+    lastTask?.assignedTo
+  );
 }
+
+exports.pickRoundRobinFromCounts = pickRoundRobinFromCounts;
+exports.comparePublishers = comparePublishers;
 
 async function createAssignmentNotification({ assignee, task, companyId }) {
   const typeLabel =
@@ -178,7 +218,7 @@ exports.getPublishers = async (req, res) => {
 
 exports.getSuggestedAssignee = async (req, res) => {
   try {
-    const assignee = await pickEqualDailyAssignee(req.user.companyId);
+    const assignee = await pickRoundRobinAssignee(req.user.companyId);
     res.json(assignee);
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message || "Failed to suggest assignee" });
@@ -343,7 +383,8 @@ exports.createTask = async (req, res) => {
         return res.status(400).json({ message: "Assignee must be an active publisher" });
       }
     } else {
-      assignee = await pickEqualDailyAssignee(req.user.companyId);
+      // Round-robin at create time (production_hub and poster).
+      assignee = await pickRoundRobinAssignee(req.user.companyId);
     }
 
     const task = await PublishTask.create({
@@ -510,11 +551,17 @@ exports.updateTask = async (req, res) => {
   }
 };
 
+/**
+ * Delete a single PublishTask only.
+ * Isolation: never delete/update VideoTask (Production Hub). Linked PH tasks
+ * must remain completely unaffected — no status change, no field clears.
+ */
 exports.deleteTask = async (req, res) => {
   try {
     if (!isAdminOrCm(req.user)) {
       return res.status(403).json({ message: "Only admins and content managers can delete publish tasks" });
     }
+    // Soft safeguard: PublishTask by publish id + companyId only — never VideoTask
     const filter = { _id: req.params.id };
     if (req.user.companyId) filter.companyId = req.user.companyId;
     const task = await PublishTask.findOneAndDelete(filter);
@@ -522,5 +569,35 @@ exports.deleteTask = async (req, res) => {
     res.json({ message: "Deleted" });
   } catch (err) {
     res.status(500).json({ message: "Failed to delete publish task" });
+  }
+};
+
+/**
+ * Bulk delete PublishTasks only — same request shape as video-tasks/bulk (`{ ids }`).
+ * Admin/CM only. Isolation: never touch VideoTask / Production Hub (no delete,
+ * no status change, no field clears). Filter is publish ids + companyId only.
+ */
+exports.deleteManyTasks = async (req, res) => {
+  try {
+    if (!isAdminOrCm(req.user)) {
+      return res.status(403).json({
+        message: "Only admins and content managers can delete publish tasks",
+      });
+    }
+    const { ids } = req.body || {};
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ message: "ids array is required" });
+    }
+    // Soft safeguard: PublishTask.deleteMany by publish ids + companyId — never VideoTask
+    const filter = { _id: { $in: ids } };
+    if (req.user.companyId) filter.companyId = req.user.companyId;
+    const result = await PublishTask.deleteMany(filter);
+    res.json({
+      message: `${result.deletedCount} tasks deleted`,
+      deletedCount: result.deletedCount,
+    });
+  } catch (err) {
+    console.error("deleteManyPublishTasks error:", err.message);
+    res.status(500).json({ message: "Failed to delete publish tasks" });
   }
 };

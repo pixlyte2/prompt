@@ -7,7 +7,10 @@ const publishTaskSchema = new mongoose.Schema(
       enum: ["production_hub", "poster"],
       required: true,
     },
-    /** Linked Production Hub (VideoTask) when taskType === production_hub */
+    /**
+     * Soft link to Production Hub (VideoTask) when taskType === production_hub.
+     * Deleting a PublishTask must never cascade to VideoTask (no delete/status/field clears).
+     */
     videoTaskId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "VideoTask",
