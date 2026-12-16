@@ -16,6 +16,7 @@ export default function PromptFormModal({
   const [showAddChannel, setShowAddChannel] = useState(false);
   const [showAddType, setShowAddType] = useState(false);
   const [newChannelName, setNewChannelName] = useState("");
+  const [newChannelLanguage, setNewChannelLanguage] = useState("Tamil");
   const [newTypeName, setNewTypeName] = useState("");
 
   const [form, setForm] = useState({
@@ -52,13 +53,18 @@ export default function PromptFormModal({
 
   const createChannel = async () => {
     if (!newChannelName.trim()) return toast.error("Channel name is required");
+    if (!newChannelLanguage) return toast.error("Channel language is required");
     try {
       setLoading(true);
-      const res = await api.post("/channels", { name: newChannelName });
+      const res = await api.post("/channels", {
+        name: newChannelName,
+        language: newChannelLanguage,
+      });
       toast.success("Channel created");
       setChannels(prev => [...prev, res.data]);
       setForm({ ...form, channelId: res.data._id });
       setNewChannelName("");
+      setNewChannelLanguage("Tamil");
       setShowAddChannel(false);
       if (onSuccess) onSuccess();
     } catch (err) {
@@ -261,27 +267,40 @@ export default function PromptFormModal({
             <div className="p-5 border-b border-gray-100 dark:border-gray-700">
               <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">New Channel</h3>
             </div>
-            <div className="p-5">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Channel name</label>
-              <input
-                placeholder="e.g. Instagram, YouTube..."
-                value={newChannelName}
-                onChange={(e) => setNewChannelName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && createChannel()}
-                maxLength={30}
-                className="buffer-input text-sm"
-                autoFocus
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck="false"
-                data-form-type="other"
-                data-lpignore="true"
-                data-1p-ignore="true"
-              />
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Channel name</label>
+                <input
+                  placeholder="e.g. Instagram, YouTube..."
+                  value={newChannelName}
+                  onChange={(e) => setNewChannelName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && createChannel()}
+                  maxLength={30}
+                  className="buffer-input text-sm"
+                  autoFocus
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck="false"
+                  data-form-type="other"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">Channel language</label>
+                <select
+                  value={newChannelLanguage}
+                  onChange={(e) => setNewChannelLanguage(e.target.value)}
+                  className="buffer-input text-sm"
+                >
+                  <option value="Tamil">Tamil</option>
+                  <option value="Hindi">Hindi</option>
+                </select>
+              </div>
             </div>
             <div className="px-5 pb-5 flex justify-end gap-2">
-              <button onClick={() => { setShowAddChannel(false); setNewChannelName(""); }} disabled={loading} className="buffer-button-secondary text-sm py-2">Cancel</button>
+              <button onClick={() => { setShowAddChannel(false); setNewChannelName(""); setNewChannelLanguage("Tamil"); }} disabled={loading} className="buffer-button-secondary text-sm py-2">Cancel</button>
               <button onClick={createChannel} disabled={loading || !newChannelName.trim()} className="buffer-button-primary text-sm py-2 flex items-center gap-1.5 disabled:opacity-50">
                 {loading ? <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Plus size={14} />}
                 {loading ? "Creating..." : "Create"}

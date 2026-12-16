@@ -26,7 +26,6 @@ import {
   Music,
   GraduationCap,
   CalendarDays,
-  Pencil,
   AlertTriangle,
   Copy,
   Check,
@@ -112,17 +111,120 @@ function getTaskThumbnail(task) {
   return null;
 }
 
+const DEFAULT_VOICE_OVER_LANGUAGE = "Tamil";
+
+function resolvePublishChannelIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((v) => {
+      if (v && typeof v === "object" && v._id) return String(v._id);
+      return String(v || "").trim();
+    })
+    .filter(Boolean);
+}
+
+function taskDisplayId(task) {
+  return task?.customVideoId != null ? String(task.customVideoId) : "—";
+}
+
+/**
+ * Script bodies for the selected Voice-over language (no field-name labels in output).
+ * Tamil → script + ttMediaScript · Hindi → ttBharatScript
+ */
+function getLanguageScriptParts(task, language) {
+  const lang = String(language || DEFAULT_VOICE_OVER_LANGUAGE).trim();
+  const parts = [];
+  if (lang === "Hindi") {
+    const bharat = String(task?.ttBharatScript ?? "").trim();
+    if (bharat) parts.push({ key: "ttBharatScript", text: bharat });
+    return parts;
+  }
+  // Default / Tamil — bodies only; never surface field names in Content / .txt / Extract
+  const thuli = String(task?.script ?? "").trim();
+  const media = String(task?.ttMediaScript ?? "").trim();
+  if (thuli) parts.push({ key: "script", text: thuli });
+  if (media) parts.push({ key: "ttMediaScript", text: media });
+  return parts;
+}
+
+const SCRIPT_BODY_SEPARATOR = "========================";
+
+/**
+ * Build export/view blocks: ID on the first line, then script text only.
+ * Tamil with both scripts → one ID, then bodies separated by ========================
+ * Hindi → ID + body.
+ */
+function buildIdScriptBlocks(task, language) {
+  const id = taskDisplayId(task);
+  const parts = getLanguageScriptParts(task, language);
+  if (parts.length === 0) return [];
+  const bodies = parts.map((p) => p.text);
+  return [`${id}\n${bodies.join(`\n${SCRIPT_BODY_SEPARATOR}\n`)}`];
+}
+
+function buildLanguageScriptText(task, language) {
+  return buildIdScriptBlocks(task, language).join("\n\n");
+}
+
+function hasScriptForLanguage(task, language) {
+  return getLanguageScriptParts(task, language).length > 0;
+}
+
+function countWordsForLanguage(task, language) {
+  return getLanguageScriptParts(task, language).reduce((n, p) => n + countWords(p.text), 0);
+}
+
+/** Legacy helper — any script field present (training / non-language contexts). */
 function hasScript(task) {
-  return Boolean(String(task?.script ?? "").trim());
+  return (
+    Boolean(String(task?.script ?? "").trim()) ||
+    Boolean(String(task?.ttMediaScript ?? "").trim()) ||
+    Boolean(String(task?.ttBharatScript ?? "").trim())
+  );
+}
+
+/** Languages from prompt channels that have Publish On and a language set. Tamil first when present. */
+function languagesFromPublishChannels(channels) {
+  const set = new Set();
+  for (const c of Array.isArray(channels) ? channels : []) {
+    if (!c?.publish) continue;
+    const lang = String(c.language || "").trim();
+    if (lang) set.add(lang);
+  }
+  const list = [...set];
+  list.sort((a, b) => {
+    if (a === DEFAULT_VOICE_OVER_LANGUAGE) return -1;
+    if (b === DEFAULT_VOICE_OVER_LANGUAGE) return 1;
+    return a.localeCompare(b);
+  });
+  return list;
+}
+
+function buildChannelLanguageMap(channels) {
+  const map = new Map();
+  for (const c of Array.isArray(channels) ? channels : []) {
+    if (!c?.publish) continue;
+    const lang = String(c.language || "").trim();
+    if (!lang || !c._id) continue;
+    map.set(String(c._id), lang);
+  }
+  return map;
+}
+
+function taskMatchesLanguage(task, language, channelLanguageMap) {
+  if (!language) return true;
+  const ids = resolvePublishChannelIds(task?.publishChannels);
+  if (ids.length === 0) return false;
+  return ids.some((id) => channelLanguageMap.get(id) === language);
 }
 
 function hasVoiceOver(task) {
   return Boolean(String(task?.voiceOverStoredName ?? "").trim());
 }
 
-function sortVoiceOverTasksForDisplay(a, b) {
-  const scriptEmptyA = !hasScript(a);
-  const scriptEmptyB = !hasScript(b);
+function sortVoiceOverTasksForDisplay(a, b, language = DEFAULT_VOICE_OVER_LANGUAGE) {
+  const scriptEmptyA = !hasScriptForLanguage(a, language);
+  const scriptEmptyB = !hasScriptForLanguage(b, language);
   if (scriptEmptyA !== scriptEmptyB) return scriptEmptyA ? -1 : 1;
 
   const idA = a.customVideoId != null ? Number(a.customVideoId) : Infinity;
@@ -189,15 +291,16 @@ function sanitizeFilenameBase(title) {
   return s || "script";
 }
 
-function downloadScriptTxt(task, dateKey) {
-  const body = String(task.script ?? "").trim();
+function downloadScriptTxt(task, dateKey, language = DEFAULT_VOICE_OVER_LANGUAGE) {
+  const body = buildLanguageScriptText(task, language);
   if (!body) {
-    toast.error("No script on this task");
+    toast.error("No script on this task for the selected language");
     return;
   }
   const base = sanitizeFilenameBase(task.title);
   const dk = dateKey || "schedule";
-  const name = `${base}-${dk}.txt`;
+  const langSlug = String(language || DEFAULT_VOICE_OVER_LANGUAGE).replace(/\s+/g, "-");
+  const name = `${base}-${langSlug}-${dk}.txt`;
   // Prepend UTF-8 BOM (\uFEFF) so mobile viewers recognize UTF-8 encoding and render Tamil fonts correctly
   const blob = new Blob(["\uFEFF" + body], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -213,23 +316,22 @@ function downloadScriptTxt(task, dateKey) {
 
 const SCRIPT_EXTRACT_SEPARATOR = "\n\n---\n\n";
 
-/** Build ID + script blocks for all scheduled tasks that have a script. */
-function buildScheduledScriptsExtract(tasks) {
+/**
+ * Build ID + script blocks for scheduled tasks for the selected language.
+ * Output is ID + script text only (no field-name labels).
+ */
+function buildScheduledScriptsExtract(tasks, language = DEFAULT_VOICE_OVER_LANGUAGE) {
   const withScripts = (Array.isArray(tasks) ? tasks : [])
-    .filter((t) => hasScript(t) && t.scheduledDate && toDateKey(t.scheduledDate))
+    .filter((t) => hasScriptForLanguage(t, language) && t.scheduledDate && toDateKey(t.scheduledDate))
     .slice()
     .sort((a, b) => {
       const da = toDateKey(a.scheduledDate);
       const db = toDateKey(b.scheduledDate);
       if (da !== db) return da.localeCompare(db);
-      return sortVoiceOverTasksForDisplay(a, b);
+      return sortVoiceOverTasksForDisplay(a, b, language);
     });
 
-  const blocks = withScripts.map((t) => {
-    const id = t.customVideoId != null ? String(t.customVideoId) : "—";
-    const script = String(t.script ?? "").trim();
-    return `${id}\n${script}`;
-  });
+  const blocks = withScripts.flatMap((t) => buildIdScriptBlocks(t, language));
 
   return {
     text: blocks.join(SCRIPT_EXTRACT_SEPARATOR),
@@ -312,7 +414,7 @@ function ExtractScheduledScriptsModal({ open, text, count, onClose }) {
               Extract scheduled scripts
             </h2>
             <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-              {count} script{count === 1 ? "" : "s"} · ID + script · separated by ---
+              {count} block{count === 1 ? "" : "s"} · ID + script · separated by ---
             </p>
           </div>
           <button
@@ -375,7 +477,7 @@ function PlatformIcon({ platform, size = 14 }) {
   return <Icon size={size} className={`${meta.color} flex-shrink-0`} />;
 }
 
-function ScriptViewModal({ task, onClose }) {
+function ScriptViewModal({ task, onClose, language = DEFAULT_VOICE_OVER_LANGUAGE }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") onClose();
@@ -385,7 +487,8 @@ function ScriptViewModal({ task, onClose }) {
   }, [onClose]);
 
   if (!task) return null;
-  const body = String(task.script ?? "").trim();
+  const langLabel = String(language || DEFAULT_VOICE_OVER_LANGUAGE);
+  const body = buildLanguageScriptText(task, language).trim();
   
   return (
     <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4">
@@ -406,7 +509,7 @@ function ScriptViewModal({ task, onClose }) {
         <div className="flex items-start justify-between gap-3 border-b border-gray-100 dark:border-gray-800 px-5 py-4 bg-gray-50/80 dark:bg-gray-900/50">
           <div className="min-w-0">
             <h2 id="script-view-title" className="text-sm font-black uppercase tracking-wider text-gray-800 dark:text-gray-200">
-              Script View
+              Content — {langLabel}
             </h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-1">{task.title}</p>
           </div>
@@ -428,7 +531,7 @@ function ScriptViewModal({ task, onClose }) {
           ) : (
             <div className="flex flex-col items-center justify-center py-12 text-gray-400 dark:text-gray-500">
               <FileText size={32} className="mb-2 opacity-50" />
-              <p className="text-sm">No script available for this task.</p>
+              <p className="text-sm">No {langLabel} script available for this task.</p>
             </div>
           )}
         </div>
@@ -436,7 +539,7 @@ function ScriptViewModal({ task, onClose }) {
         <div className="flex justify-end gap-2 border-t border-gray-100 dark:border-gray-800 px-5 py-4 bg-gray-50/90 dark:bg-gray-900/50">
           <button
             type="button"
-            onClick={() => downloadScriptTxt(task, null)}
+            onClick={() => downloadScriptTxt(task, null, language)}
             disabled={!body}
             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 flex items-center gap-1.5 active:scale-95 transition-all shadow-md shadow-blue-500/20"
           >
@@ -449,129 +552,6 @@ function ScriptViewModal({ task, onClose }) {
           >
             Close
           </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ContentEditModal({ task, onClose, onSaved }) {
-  const [title, setTitle] = useState(task?.title || "");
-  const [script, setScript] = useState(task?.script ?? "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
-
-  if (!task) return null;
-
-  const trimmedTitle = title.trim();
-  const unchangedTitle = trimmedTitle === String(task.title ?? "").trim();
-  const unchangedScript = script === String(task.script ?? "");
-  const unchanged = unchangedTitle && unchangedScript;
-  const titleValid = trimmedTitle.length > 0 && trimmedTitle.length <= 200;
-  const canSave = titleValid && !unchanged && !saving;
-  const titleWordCount = countWords(title);
-  const scriptWordCount = countWords(script);
-
-  const handleSave = async () => {
-    if (!canSave) return;
-    setSaving(true);
-    setError("");
-    try {
-      await api.put(`/video-tasks/${task._id}`, { title: trimmedTitle, script });
-      toast.success("Updated");
-      await onSaved?.();
-      onClose();
-    } catch (err) {
-      const msg = err.response?.data?.message || err.message || "Failed to update content";
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => !saving && onClose()} aria-hidden />
-      <div className="relative w-full max-w-4xl h-[calc(100vh-2rem)] max-h-[calc(100vh-2rem)] min-h-[calc(100vh-2rem)] flex flex-col rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl overflow-hidden">
-        <div className="shrink-0 px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-gray-900 dark:text-white">Edit Content</h3>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-1">{task.title}</p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0 disabled:opacity-50"
-              aria-label="Close"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto px-5 py-4 space-y-4">
-          <div className="shrink-0 min-w-0">
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Title</label>
-            <textarea
-              rows={2}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Enter title"
-              maxLength={200}
-              className="w-full max-w-full box-border min-h-[3.375rem] px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none break-words overflow-x-hidden"
-            />
-          </div>
-          <div className="flex-1 flex flex-col min-h-0">
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Script (optional)</label>
-            <textarea
-              value={script}
-              onChange={(e) => setScript(e.target.value)}
-              placeholder="Paste or write the video script…"
-              className="flex-1 min-h-0 w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-none"
-            />
-          </div>
-        </div>
-        <div className="shrink-0 flex flex-col gap-3 px-5 py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
-          {error && (
-            <div className="flex items-start gap-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30">
-              <AlertTriangle size={14} className="text-red-500 mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] font-medium text-red-700 dark:text-red-400 leading-tight">{error}</p>
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-gray-500 dark:text-gray-400 tabular-nums min-w-0">
-              Title: {titleWordCount.toLocaleString()} words · Script: {scriptWordCount.toLocaleString()} words
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={saving}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={!canSave}
-                className="px-4 py-1.5 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-xs font-semibold hover:bg-gray-800 dark:hover:bg-gray-100 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5"
-              >
-                {saving ? <Loader2 size={12} className="animate-spin" /> : <Pencil size={12} />}
-                Update Content
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -655,6 +635,7 @@ function VoiceOverTaskRow({
   task,
   index,
   dateKey,
+  language = DEFAULT_VOICE_OVER_LANGUAGE,
   onReload,
   uploadingTaskId,
   setUploadingTaskId,
@@ -669,13 +650,13 @@ function VoiceOverTaskRow({
   uploadProgress,
   setUploadProgress,
 }) {
-  const [contentModalOpen, setContentModalOpen] = useState(false);
+  const [scriptModalOpen, setScriptModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [scriptDownloadBusy, setScriptDownloadBusy] = useState(false);
   const taskUrl = getTaskUrl(task);
   const thumb = getTaskThumbnail(task);
   const platform = task.platform || "youtube";
-  const scriptOk = hasScript(task);
+  const scriptOk = hasScriptForLanguage(task, language);
   const voOk = hasVoiceOver(task);
   const taskKey = String(task._id);
 
@@ -723,7 +704,7 @@ function VoiceOverTaskRow({
     setScriptDownloadBusy(true);
     queueMicrotask(() => {
       try {
-        downloadScriptTxt(task, dateKey);
+        downloadScriptTxt(task, dateKey, language);
       } finally {
         setScriptDownloadBusy(false);
       }
@@ -748,7 +729,7 @@ function VoiceOverTaskRow({
   const canUploadVo = scriptOk && !busyUpload && !rowBlocking;
   
   const uploadLabelTitle = !scriptOk
-    ? "Add a script using the Content button before uploading voice-over"
+    ? "No script for the selected language — add scripts in Production Hub"
     : busyUpload
       ? "Uploading…"
       : rowBlocking
@@ -777,15 +758,15 @@ function VoiceOverTaskRow({
   const textActionContentEmpty =
     `${textActionBase} border-dashed border-amber-300/90 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/25 text-amber-700 dark:text-amber-400 hover:bg-amber-100/90 dark:hover:bg-amber-950/40 hover:border-amber-400 dark:hover:border-amber-700 hover:text-amber-800 dark:hover:text-amber-300`;
 
-  const scriptWordCount = scriptOk ? countWords(task.script) : 0;
+  const scriptWordCount = scriptOk ? countWordsForLanguage(task, language) : 0;
 
   return (
     <>
-      {contentModalOpen && (
-        <ContentEditModal
+      {scriptModalOpen && (
+        <ScriptViewModal
           task={task}
-          onClose={() => setContentModalOpen(false)}
-          onSaved={onReload}
+          language={language}
+          onClose={() => setScriptModalOpen(false)}
         />
       )}
       {deleteModalOpen && (
@@ -890,16 +871,16 @@ function VoiceOverTaskRow({
             <button
               type="button"
               disabled={rowBlocking}
-              onClick={() => setContentModalOpen(true)}
+              onClick={() => setScriptModalOpen(true)}
               className={scriptOk ? textActionContentFilled : textActionContentEmpty}
               title={
                 scriptOk
                   ? scriptWordCount > 0
-                    ? `Edit title and script (${scriptWordCount.toLocaleString()} words)`
-                    : "Edit title and script"
-                  : "Edit title and add script"
+                    ? `View content (${scriptWordCount.toLocaleString()} words)`
+                    : "View content"
+                  : "No script for the selected language"
               }
-              aria-label="Edit content"
+              aria-label="View content"
             >
               <FileText size={12} />
               <span>Content</span>
@@ -1124,6 +1105,7 @@ function VoTrainingTaskRow({
 function DateSection({
   dateKey,
   tasks,
+  language = DEFAULT_VOICE_OVER_LANGUAGE,
   defaultOpen,
   onReload,
   uploadingTaskId,
@@ -1171,6 +1153,7 @@ function DateSection({
               task={t}
               index={idx}
               dateKey={dateKey}
+              language={language}
               onReload={onReload}
               uploadingTaskId={uploadingTaskId}
               setUploadingTaskId={setUploadingTaskId}
@@ -1213,6 +1196,8 @@ export default function VoiceOver() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [filterDate, setFilterDate] = useState("");
+  const [languageFilter, setLanguageFilter] = useState(DEFAULT_VOICE_OVER_LANGUAGE);
+  const [publishChannels, setPublishChannels] = useState([]);
   const [extractModalOpen, setExtractModalOpen] = useState(false);
 
   // Custom Audio Player State
@@ -1328,6 +1313,22 @@ export default function VoiceOver() {
     });
   }, []);
 
+  const loadPublishChannels = useCallback(async () => {
+    try {
+      const { data } = await api.get("/channels");
+      const list = Array.isArray(data) ? data : [];
+      setPublishChannels(list);
+      const langs = languagesFromPublishChannels(list);
+      setLanguageFilter((prev) => {
+        if (langs.includes(prev)) return prev;
+        if (langs.includes(DEFAULT_VOICE_OVER_LANGUAGE)) return DEFAULT_VOICE_OVER_LANGUAGE;
+        return langs[0] || DEFAULT_VOICE_OVER_LANGUAGE;
+      });
+    } catch {
+      setPublishChannels([]);
+    }
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -1359,8 +1360,9 @@ export default function VoiceOver() {
       loadTraining();
     } else {
       load();
+      loadPublishChannels();
     }
-  }, [isTrainingTab, load, loadTraining]);
+  }, [isTrainingTab, load, loadTraining, loadPublishChannels]);
 
   useEffect(() => {
     const trainingOnly =
@@ -1368,13 +1370,32 @@ export default function VoiceOver() {
       !hasRole("admin", "content_manager", "publisher", "voice_over");
     if (trainingOnly) return;
     load();
+    loadPublishChannels();
     return () => {
       // Clean up playing audio URL on unmount
       if (audioUrl) {
         URL.revokeObjectURL(audioUrl);
       }
     };
-  }, [load, roles]);
+  }, [load, loadPublishChannels, roles]);
+
+  const languageOptions = useMemo(
+    () => languagesFromPublishChannels(publishChannels),
+    [publishChannels]
+  );
+
+  const channelLanguageMap = useMemo(
+    () => buildChannelLanguageMap(publishChannels),
+    [publishChannels]
+  );
+
+  const languageScopedTasks = useMemo(
+    () =>
+      (scheduleTasks || []).filter((t) =>
+        taskMatchesLanguage(t, languageFilter, channelLanguageMap)
+      ),
+    [scheduleTasks, languageFilter, channelLanguageMap]
+  );
 
   useEffect(() => {
     if (pageTab === "vo-training") {
@@ -1420,9 +1441,9 @@ export default function VoiceOver() {
     };
   }, [audioUrl]);
 
-  // Computed: KPI metrics (computed based on selected date if date is selected, otherwise all tasks)
+  // Computed: KPI metrics (scoped by language, then date if selected)
   const metrics = useMemo(() => {
-    let list = scheduleTasks || [];
+    let list = languageScopedTasks;
     if (filterDate) {
       list = list.filter((t) => toDateKey(t.scheduledDate) === filterDate);
     }
@@ -1430,11 +1451,11 @@ export default function VoiceOver() {
     const awaitingVo = list.filter((t) => !hasVoiceOver(t)).length;
     const voCompleted = list.filter((t) => hasVoiceOver(t)).length;
     return { total, awaitingVo, voCompleted };
-  }, [scheduleTasks, filterDate]);
+  }, [languageScopedTasks, filterDate]);
 
   // Computed: Filtered Tasks
   const filteredTasks = useMemo(() => {
-    return (scheduleTasks || []).filter((t) => {
+    return languageScopedTasks.filter((t) => {
       if (filterDate) {
         const taskDate = toDateKey(t.scheduledDate);
         if (taskDate !== filterDate) return false;
@@ -1454,7 +1475,7 @@ export default function VoiceOver() {
 
       return true;
     });
-  }, [scheduleTasks, searchQuery, statusFilter, filterDate]);
+  }, [languageScopedTasks, searchQuery, statusFilter, filterDate]);
 
   // Computed: Group tasks by scheduled date
   const dateGroups = useMemo(() => {
@@ -1466,17 +1487,17 @@ export default function VoiceOver() {
       map[key].push(t);
     });
     Object.values(map).forEach((arr) => {
-      arr.sort(sortVoiceOverTasksForDisplay);
+      arr.sort((a, b) => sortVoiceOverTasksForDisplay(a, b, languageFilter));
     });
     const keys = Object.keys(map).sort((a, b) => a.localeCompare(b));
     return keys.map((key) => ({ key, tasks: map[key] }));
-  }, [filteredTasks]);
+  }, [filteredTasks, languageFilter]);
 
   const todayKey = toDateKey(new Date());
 
   const scheduledScriptsExtract = useMemo(
-    () => buildScheduledScriptsExtract(scheduleTasks),
-    [scheduleTasks]
+    () => buildScheduledScriptsExtract(languageScopedTasks, languageFilter),
+    [languageScopedTasks, languageFilter]
   );
 
   // Find active playing task details
@@ -1556,6 +1577,31 @@ export default function VoiceOver() {
                   <X size={14} />
                 </button>
               )}
+            </div>
+
+            <div className="relative shrink-0 flex items-center min-w-[7.5rem]">
+              <label htmlFor="vo-language-filter" className="sr-only">
+                Language
+              </label>
+              <select
+                id="vo-language-filter"
+                value={languageOptions.includes(languageFilter) ? languageFilter : (languageOptions[0] || DEFAULT_VOICE_OVER_LANGUAGE)}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                className="w-full pl-2.5 pr-8 py-1.5 sm:py-2 border border-gray-200 dark:border-gray-800 rounded-lg sm:rounded-xl bg-white dark:bg-gray-955 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 transition-all text-gray-900 dark:text-white appearance-none cursor-pointer"
+                title="Filter by publish channel language"
+              >
+                {(languageOptions.length > 0
+                  ? languageOptions
+                  : [DEFAULT_VOICE_OVER_LANGUAGE]
+                ).map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang}
+                  </option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500 dark:text-gray-400">
+                <ChevronDown size={14} />
+              </div>
             </div>
           </div>
           
@@ -1680,8 +1726,8 @@ export default function VoiceOver() {
             <Mic size={36} className="mb-3 opacity-30 text-gray-400" />
             <p className="text-sm font-bold text-gray-700 dark:text-gray-300">No matching scheduled tasks</p>
             <p className="text-xs mt-1 max-w-sm px-4">
-              {searchQuery || statusFilter !== "all" || filterDate
-                ? "Try resetting your search query, status filter, or date filter." 
+              {searchQuery || statusFilter !== "all" || filterDate || (scheduleTasks.length > 0 && languageScopedTasks.length === 0)
+                ? "Try resetting your search, status, date, or language filter. Tasks need a publish channel in the selected language."
                 : "Schedule content with a date in the Production Hub to see it here."}
             </p>
           </div>
@@ -1692,6 +1738,7 @@ export default function VoiceOver() {
                 key={g.key}
                 dateKey={g.key}
                 tasks={g.tasks}
+                language={languageFilter}
                 defaultOpen={g.key === todayKey || g.key < todayKey}
                 onReload={load}
                 uploadingTaskId={uploadingTaskId}

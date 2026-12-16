@@ -47,10 +47,23 @@ const videoTaskSchema = new mongoose.Schema(
       },
       default: [],
     },
+    /**
+     * Prompt channels with Publish enabled that this task targets.
+     * Multi-select; empty allowed.
+     */
+    publishChannels: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Channel" }],
+      default: [],
+    },
     url: { type: String, default: "" },
     scheduledDate: { type: Date, required: false },
     notes: { type: String, default: "" },
+    /** Tamil Thuli Script (existing script field — label only; do not rename) */
     script: { type: String, default: "" },
+    /** TT Media Script */
+    ttMediaScript: { type: String, default: "" },
+    /** TT Bharat Script */
+    ttBharatScript: { type: String, default: "" },
     /** GridFS file id (24-char hex) for voice-over audio stored in MongoDB */
     voiceOverStoredName: { type: String, default: "" },
     /** Original client filename for Content-Disposition */

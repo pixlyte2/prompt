@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "react-hot-toast";
 import {
   LayoutDashboard,
@@ -35,13 +36,13 @@ import {
   Volume2,
   VolumeX,
   Music,
+  BarChart3,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 import api, { httpClient } from "../../services/api";
 import { AnalyzeButton, usePlannerCategories } from "../../components/ScheduleCategoryAnalysis";
 import CategoriesModal, { ManageCategoriesButton } from "../../components/PlannerCategoriesModal";
-import { downloadVoiceOverFile, uploadVoiceOverFile, formatVoiceOverMaxSize, validateVoiceOverFileSize } from "../../utils/voiceOverDownload";
-import { VOICE_OVER_ACCEPT, isVoiceOverFileAllowed, voiceOverFileTypeHint } from "../../constants/voiceOverFileTypes";
+import { downloadVoiceOverFile } from "../../utils/voiceOverDownload";
 import { countWords } from "../../utils/aiPromptUtils";
 import { getAssigneeDisplayName, getAssigneePillClass, getAssigneeStyleKey, resolveAssigneeIds, assigneeCapsuleLabel } from "../../utils/videoTaskAssignees";
 import { useContentManagers } from "../../hooks/useContentManagers";
@@ -164,79 +165,6 @@ function FilterLabel({ icon: Icon, children }) {
   );
 }
 
-function ScriptEditorFilterDropdown({
-  visible,
-  options,
-  value,
-  onChange,
-  open,
-  onOpenChange,
-  dropdownRef,
-}) {
-  if (!visible || options.length === 0) return null;
-
-  return (
-    <div className="flex items-center gap-2 relative shrink-0" ref={dropdownRef}>
-      <FilterLabel icon={ScrollText}>Script editor:</FilterLabel>
-      <button
-        type="button"
-        onClick={() => onOpenChange(!open)}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all ${
-          value
-            ? "bg-teal-50 dark:bg-teal-900/30 border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 shadow-sm"
-            : "bg-white/60 dark:bg-gray-800/60 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-white dark:hover:bg-gray-800"
-        }`}
-      >
-        <span className="truncate max-w-[100px] sm:max-w-[140px]">
-          {value || "All editors"}
-        </span>
-        <ChevronDown size={14} className={`text-gray-400 transition-transform duration-200 shrink-0 ${open ? "rotate-180" : ""}`} />
-      </button>
-
-      {open && (
-        <div className="absolute top-full left-0 mt-2 w-56 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200/50 dark:border-gray-700/50 shadow-2xl z-[100] py-2 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => { onChange(null); onOpenChange(false); }}
-            className={`w-full flex items-center justify-between px-4 py-2 text-[11px] font-bold transition-colors ${
-              !value
-                ? "bg-teal-50 dark:bg-teal-900/40 text-teal-600 dark:text-teal-400"
-                : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50"
-            }`}
-          >
-            All editors
-            <span className="text-[10px] opacity-60 bg-gray-200 dark:bg-gray-700 px-2 py-0.5 rounded-full font-black uppercase">
-              {options.reduce((sum, o) => sum + o.count, 0)}
-            </span>
-          </button>
-          <div className="h-px bg-gray-100 dark:bg-gray-700 my-1.5" />
-          <div className="max-h-64 overflow-y-auto custom-scrollbar">
-            {options.map(({ name, count }) => (
-              <button
-                key={name}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { onChange(name); onOpenChange(false); }}
-                className={`w-full flex items-center justify-between px-4 py-2 text-[11px] font-bold transition-colors ${
-                  value === name
-                    ? "bg-teal-50 dark:bg-teal-900/40 text-teal-600 dark:text-teal-400"
-                    : "text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50"
-                }`}
-              >
-                <span className="truncate">{name}</span>
-                <span className="text-[10px] opacity-60 bg-gray-200 dark:bg-gray-700 px-2 py-0.5 rounded-full font-black uppercase ml-2 shrink-0">
-                  {count}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function StatsBadge({ count, label, variant = "default" }) {
   const variants = {
     default: "bg-blue-50/80 text-blue-700 border-blue-200/60 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700/40",
@@ -328,39 +256,6 @@ const taskMatchesAssigneeFilter = (task, filterKey) => {
   return assignees.some((a) => String(a).toLowerCase() === filterKey.toLowerCase());
 };
 
-const getContentEditorName = (task) => {
-  const name = String(task?.contentModifiedByName ?? "").trim();
-  return name || null;
-};
-
-const taskMatchesContentEditorFilter = (task, filterName) => {
-  if (!filterName) return true;
-  return getContentEditorName(task) === filterName;
-};
-
-const collectContentEditors = (tasks) => {
-  const counts = {};
-  tasks.forEach((t) => {
-    const name = getContentEditorName(t);
-    if (name) counts[name] = (counts[name] || 0) + 1;
-  });
-  return Object.entries(counts)
-    .sort(([a], [b]) => a.localeCompare(b, undefined, { sensitivity: "base" }))
-    .map(([name, count]) => ({ name, count }));
-};
-
-const tasksForScriptEditorView = (viewMode, datedTasks, completedTasks) => {
-  if (viewMode === "schedule") {
-    return (datedTasks || []).filter(
-      (t) => t.status !== "completed" && t.scheduledDate && toDateKey(t.scheduledDate),
-    );
-  }
-  if (viewMode === "completed") {
-    return (completedTasks || []).filter((t) => t.status === "completed");
-  }
-  return [];
-};
-
 const FORMAT_PILL = {
   short: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300",
   long: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300",
@@ -389,8 +284,9 @@ function truncateTaskTitle(title, maxLen = TASK_TITLE_MAX_LEN) {
 
 /** Fixed widths for TaskRow pill groups — keeps columns aligned across rows. */
 const TASK_ROW_PILL_SIZES = {
+  contentType: "justify-center shrink-0 w-[3.75rem] sm:w-[4.25rem]",
   format: "justify-center shrink-0 w-[3.25rem] sm:w-[3.5rem]",
-  assignee: "justify-center shrink-0 w-[6.25rem] sm:w-[7rem] truncate",
+  assignee: "justify-center shrink-0 w-[9.375rem] sm:w-[10.5rem] truncate",
   wordCount: "justify-center shrink-0 w-[2.75rem] sm:w-[3rem]",
 };
 
@@ -708,12 +604,16 @@ function TaskDetailModal({ task, onClose, onDownloadVoiceOver, voiceOverDownload
   if (!task) return null;
   const notesBody = String(task.notes ?? "").trim();
   const scriptBody = String(task.script ?? "").trim();
+  const ttMediaBody = String(task.ttMediaScript ?? "").trim();
+  const ttBharatBody = String(task.ttBharatScript ?? "").trim();
   const hasVoice = hasTaskVoiceOver(task);
   const voiceDownloading = voiceOverDownloadingIds?.has(String(task._id)) ?? false;
   const isPlayingThisTask = playingTaskId === String(task._id);
   const titleBits = [];
   if (notesBody) titleBits.push("Notes");
-  if (scriptBody) titleBits.push("Script");
+  if (scriptBody) titleBits.push("Tamil Thuli");
+  if (ttMediaBody) titleBits.push("TT Media");
+  if (ttBharatBody) titleBits.push("TT Bharat");
   if (hasVoice) titleBits.push("Voice-over");
   const modalTitle = titleBits.length ? titleBits.join(" · ") : "Details";
 
@@ -752,9 +652,25 @@ function TaskDetailModal({ task, onClose, onDownloadVoiceOver, voiceOverDownload
           )}
           {scriptBody && (
             <section>
-              <h4 className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Script</h4>
+              <h4 className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">Tamil Thuli Script</h4>
               <pre className="whitespace-pre-wrap text-[13px] text-gray-800 dark:text-gray-100 leading-relaxed font-sans break-words">
                 {scriptBody}
+              </pre>
+            </section>
+          )}
+          {ttMediaBody && (
+            <section>
+              <h4 className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">TT Media Script</h4>
+              <pre className="whitespace-pre-wrap text-[13px] text-gray-800 dark:text-gray-100 leading-relaxed font-sans break-words">
+                {ttMediaBody}
+              </pre>
+            </section>
+          )}
+          {ttBharatBody && (
+            <section>
+              <h4 className="text-[10px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1.5">TT Bharat Script</h4>
+              <pre className="whitespace-pre-wrap text-[13px] text-gray-800 dark:text-gray-100 leading-relaxed font-sans break-words">
+                {ttBharatBody}
               </pre>
             </section>
           )}
@@ -820,7 +736,7 @@ function TaskDetailModal({ task, onClose, onDownloadVoiceOver, voiceOverDownload
 
 /* ─── Inline Row for a single task ─── */
 const TaskRow = memo(function TaskRow({ 
-  task, onMove, onDelete, onEdit, onPreviewThumbnail, onOpenDetail, onDownloadVoiceOver, voiceOverDownloadingIds,
+  task, onMove, onDelete, onEdit, onOpenDetail, onDownloadVoiceOver, voiceOverDownloadingIds,
   playingTaskId, audioPlaying, audioLoading, onPlayToggle
 }) {
   const handleDragStart = (e) => {
@@ -832,7 +748,6 @@ const TaskRow = memo(function TaskRow({
   const platform = task.platform || "youtube";
   const taskUrl = getTaskUrl(task);
   const thumb = getTaskThumbnail(task);
-  const ytId = task.videoId || extractYoutubeId(task.url);
   const platMeta = PLATFORM_META[platform] || PLATFORM_META.website;
   const isPlayingThisTask = playingTaskId === String(task._id);
 
@@ -946,7 +861,7 @@ const TaskRow = memo(function TaskRow({
         </div>
       </div>
 
-      {/* Group 2: Pills (Notes, Assignees, Format, Script, Word count, VO, HD/SD, Status, Undo) */}
+      {/* Group 2: Pills (Notes, Assignees, Format, Script, Word count, VO, Status, Undo) */}
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto pl-8 sm:pl-0 sm:contents">
         {/* Custom Video ID Pill on mobile */}
         {task.customVideoId && (
@@ -998,7 +913,7 @@ const TaskRow = memo(function TaskRow({
                 title={getAssigneeDisplayName(name)}
                 className={`inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide border border-transparent shadow-sm min-h-[22px] sm:min-h-[26px] ${TASK_ROW_PILL_SIZES.assignee} ${assignedPillClass(name)}`}
               >
-                {assigneeCapsuleLabel(name)}
+                {getAssigneeDisplayName(name)}
               </span>
             ))}
           </div>
@@ -1006,7 +921,7 @@ const TaskRow = memo(function TaskRow({
 
         {task.contentType && (CONTENT_TYPE_OPTIONS.some((o) => o.value === task.contentType)) && (
           <span
-            className={`inline-flex items-center text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full shadow-sm border border-transparent min-h-[22px] sm:min-h-[26px] ${CONTENT_TYPE_PILL[task.contentType] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
+            className={`inline-flex items-center text-[9px] sm:text-[10px] md:text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full shadow-sm border border-transparent min-h-[22px] sm:min-h-[26px] ${TASK_ROW_PILL_SIZES.contentType} ${CONTENT_TYPE_PILL[task.contentType] || "bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}
           >
             {CONTENT_TYPE_OPTIONS.find((o) => o.value === task.contentType)?.label || task.contentType}
           </span>
@@ -1057,19 +972,6 @@ const TaskRow = memo(function TaskRow({
           );
         })()}
 
-        {String(task.contentModifiedByName || "").trim() && (
-          <span
-            className="inline-flex items-center px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[10px] font-semibold tracking-tight bg-teal-50 text-teal-800 border border-teal-200/80 dark:bg-teal-900/30 dark:text-teal-200 dark:border-teal-800/50 shadow-sm min-h-[22px] sm:min-h-[26px] truncate max-w-[7rem] sm:max-w-[9rem]"
-            title={
-              task.contentModifiedAt
-                ? `Content edited by ${task.contentModifiedByName} · ${new Date(task.contentModifiedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`
-                : `Content edited by ${task.contentModifiedByName}`
-            }
-          >
-            {task.contentModifiedByName}
-          </span>
-        )}
-
         {/* Voice-over (VO) */}
         {hasTaskVoiceOver(task) && (
           <button
@@ -1097,29 +999,6 @@ const TaskRow = memo(function TaskRow({
             )}
             <span>VO</span>
           </button>
-        )}
-
-        {/* Thumbnail pill (HD/SD buttons) */}
-        {ytId && (
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 sm:px-3 sm:py-1 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300/90 flex-shrink-0 shadow-sm border border-amber-100/50 dark:border-amber-800/30 min-h-[22px] sm:min-h-[26px]">
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onPreviewThumbnail(getThumbnailUrl(ytId, 'hd')); }}
-              className="text-[9px] sm:text-[12px] font-bold uppercase tracking-wide hover:text-amber-800 dark:hover:text-amber-100 transition-colors"
-              title="High Definition"
-            >
-              HD
-            </button>
-            <div className="w-px h-3.5 bg-amber-200/60 dark:bg-amber-700/50" />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onPreviewThumbnail(getThumbnailUrl(ytId, 'sd')); }}
-              className="text-[9px] sm:text-[12px] font-bold uppercase tracking-wide hover:text-amber-800 dark:hover:text-amber-100 transition-colors"
-              title="Standard Definition"
-            >
-              SD
-            </button>
-          </div>
         )}
 
         {/* Status text */}
@@ -1571,9 +1450,596 @@ function PreviewModal({ open, onClose, tasks, dateKey, onPreviewThumbnail }) {
     </div>
   );
 }
+/* ─── Content Allocation (Resource × Channel) ─── */
+function resolvePublishChannelIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((v) => {
+      if (v && typeof v === "object" && v._id) return String(v._id);
+      return String(v || "").trim();
+    })
+    .filter(Boolean);
+}
+
+const EXCLUDED_ALLOCATION_CHANNEL_KEYS = new Set([
+  "makkalkaruthu",
+  "vazhalaamazhagaaga",
+]);
+
+function normalizeAllocationChannelKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function isExcludedAllocationChannel(name) {
+  return EXCLUDED_ALLOCATION_CHANNEL_KEYS.has(normalizeAllocationChannelKey(name));
+}
+
+/** Mutual-exclusive bucket: Full (long) > Social > News. */
+function categorizeAllocationBucket(task) {
+  const formats = Array.isArray(task?.contentFormat)
+    ? task.contentFormat
+    : task?.contentFormat
+      ? [task.contentFormat]
+      : [];
+  const isLong = formats.some((f) => String(f).toLowerCase().includes("long"));
+  if (isLong) return "full";
+  if (task?.contentType === "social") return "social";
+  if (task?.contentType === "news") return "news";
+  return null;
+}
+
+function emptyAllocationCounts() {
+  return { social: 0, news: 0, full: 0, total: 0 };
+}
+
+function buildResourceAllocation(tasks, channelById) {
+  const byResource = new Map();
+
+  for (const task of tasks || []) {
+    const bucket = categorizeAllocationBucket(task);
+    if (!bucket) continue;
+
+    const channelNames = getAllocationChannelNames(task, channelById);
+    if (channelNames.length === 0) continue;
+
+    const assignees = Array.isArray(task.assignedTo)
+      ? task.assignedTo.filter(Boolean)
+      : task.assignedTo
+        ? [task.assignedTo]
+        : [];
+    const resourceEntries =
+      assignees.length === 0
+        ? [{ key: "Unassigned", name: "Unassigned" }]
+        : assignees.map((a) => ({
+            key: String(a),
+            name: getAssigneeDisplayName(a) || String(a),
+          }));
+
+    for (const resource of resourceEntries) {
+      if (!byResource.has(resource.key)) {
+        byResource.set(resource.key, {
+          key: resource.key,
+          name: resource.name,
+          channels: new Map(),
+        });
+      }
+      const res = byResource.get(resource.key);
+      for (const channelName of channelNames) {
+        if (!res.channels.has(channelName)) {
+          res.channels.set(channelName, emptyAllocationCounts());
+        }
+        const counts = res.channels.get(channelName);
+        counts[bucket] += 1;
+        counts.total += 1;
+      }
+    }
+  }
+
+  const resources = Array.from(byResource.values())
+    .map((r) => ({
+      key: r.key,
+      name: r.name,
+      channels: Array.from(r.channels.entries())
+        .map(([name, counts]) => ({ name, ...counts }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    .filter((r) => r.channels.length > 0)
+    .sort((a, b) => {
+      if (a.key === "Unassigned") return 1;
+      if (b.key === "Unassigned") return -1;
+      return a.name.localeCompare(b.name);
+    });
+
+  const totals = emptyAllocationCounts();
+  for (const r of resources) {
+    for (const c of r.channels) {
+      totals.social += c.social;
+      totals.news += c.news;
+      totals.full += c.full;
+      totals.total += c.total;
+    }
+  }
+
+  return { resources, totals };
+}
+
+/** Unique videos per channel (each task counted once per publish channel). */
+function buildChannelAllocation(tasks, channelById) {
+  const byChannel = new Map();
+
+  for (const task of tasks || []) {
+    const bucket = categorizeAllocationBucket(task);
+    if (!bucket) continue;
+
+    const channelNames = getAllocationChannelNames(task, channelById);
+    if (channelNames.length === 0) continue;
+
+    for (const channelName of channelNames) {
+      if (!byChannel.has(channelName)) {
+        byChannel.set(channelName, emptyAllocationCounts());
+      }
+      const counts = byChannel.get(channelName);
+      counts[bucket] += 1;
+      counts.total += 1;
+    }
+  }
+
+  const channels = Array.from(byChannel.entries())
+    .map(([name, counts]) => ({ name, ...counts }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const totals = emptyAllocationCounts();
+  for (const c of channels) {
+    totals.social += c.social;
+    totals.news += c.news;
+    totals.full += c.full;
+    totals.total += c.total;
+  }
+
+  return { channels, totals };
+}
+
+function getAllocationChannelNames(task, channelById) {
+  const names = [];
+  const seen = new Set();
+  for (const id of resolvePublishChannelIds(task?.publishChannels)) {
+    const ch = channelById?.get?.(String(id));
+    const name = String(ch?.name || ch?.label || "").trim() || "Unknown";
+    if (isExcludedAllocationChannel(name)) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+  }
+  return names.sort((a, b) => a.localeCompare(b));
+}
+
+function sharingPatternLabel(channelCount) {
+  if (channelCount <= 1) return "Single channel";
+  return `Shared across ${channelCount} channels`;
+}
+
+/** Groups unique tasks by their publish-channel combination (how tasks are shared). */
+function buildTaskChannelShare(tasks, channelById) {
+  const byCombo = new Map();
+
+  for (const task of tasks || []) {
+    const names = getAllocationChannelNames(task, channelById);
+    if (names.length === 0) continue;
+
+    const key = names.join("\0");
+    if (!byCombo.has(key)) {
+      byCombo.set(key, {
+        channels: names,
+        channelCount: names.length,
+        tasks: 0,
+        social: 0,
+        news: 0,
+        full: 0,
+      });
+    }
+    const row = byCombo.get(key);
+    row.tasks += 1;
+    const bucket = categorizeAllocationBucket(task);
+    if (bucket) row[bucket] += 1;
+  }
+
+  const rows = Array.from(byCombo.values()).sort((a, b) => {
+    if (b.channelCount !== a.channelCount) return b.channelCount - a.channelCount;
+    if (b.tasks !== a.tasks) return b.tasks - a.tasks;
+    return a.channels.join(", ").localeCompare(b.channels.join(", "));
+  });
+
+  const totals = { tasks: 0, social: 0, news: 0, full: 0 };
+  for (const r of rows) {
+    totals.tasks += r.tasks;
+    totals.social += r.social;
+    totals.news += r.news;
+    totals.full += r.full;
+  }
+
+  return { rows, totals };
+}
+
+function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
+  const [channelsLoading, setChannelsLoading] = useState(false);
+  const [channelById, setChannelById] = useState(() => new Map());
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      setChannelsLoading(true);
+      try {
+        const res = await api.get("/channels");
+        if (cancelled) return;
+        const map = new Map();
+        (Array.isArray(res.data) ? res.data : []).forEach((c) => {
+          if (!c?._id) return;
+          map.set(String(c._id), { name: c.name || "Untitled", label: c.name || "Untitled" });
+        });
+        setChannelById(map);
+      } catch {
+        if (!cancelled) {
+          setChannelById(new Map());
+          toast.error("Failed to load channels for allocation");
+        }
+      } finally {
+        if (!cancelled) setChannelsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const allocation = useMemo(
+    () => buildResourceAllocation(tasks, channelById),
+    [tasks, channelById],
+  );
+
+  const channelAllocation = useMemo(
+    () => buildChannelAllocation(tasks, channelById),
+    [tasks, channelById],
+  );
+
+  const channelShare = useMemo(
+    () => buildTaskChannelShare(tasks, channelById),
+    [tasks, channelById],
+  );
+
+  if (!open) return null;
+
+  const hasAllocation = allocation.resources.length > 0;
+  const hasChannelTotals = channelAllocation.channels.length > 0;
+  const hasShare = channelShare.rows.length > 0;
+  const CHANNEL_ROW_TONES = [
+    "bg-sky-50 dark:bg-sky-950/35",
+    "bg-violet-50 dark:bg-violet-950/35",
+    "bg-emerald-50 dark:bg-emerald-950/35",
+    "bg-amber-50 dark:bg-amber-950/35",
+    "bg-rose-50 dark:bg-rose-950/35",
+    "bg-teal-50 dark:bg-teal-950/35",
+  ];
+  const SHARE_ROW_TONES = [
+    "bg-indigo-50 dark:bg-indigo-950/35",
+    "bg-cyan-50 dark:bg-cyan-950/35",
+    "bg-fuchsia-50 dark:bg-fuchsia-950/35",
+    "bg-lime-50 dark:bg-lime-950/35",
+    "bg-orange-50 dark:bg-orange-950/35",
+  ];
+
+  const thBase =
+    "px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-center border-b border-white/20";
+  const tdBase = "px-3 py-2 text-sm tabular-nums text-center border-b border-black/5 dark:border-white/10";
+  const tdLeft = "px-3 py-2 text-sm text-left border-b border-black/5 dark:border-white/10";
+  const RESOURCE_ROW_TONES = [
+    {
+      row: "bg-sky-50 dark:bg-sky-950/35",
+      resource: "bg-sky-100 dark:bg-sky-900/50 text-sky-900 dark:text-sky-100",
+    },
+    {
+      row: "bg-violet-50 dark:bg-violet-950/35",
+      resource: "bg-violet-100 dark:bg-violet-900/50 text-violet-900 dark:text-violet-100",
+    },
+    {
+      row: "bg-emerald-50 dark:bg-emerald-950/35",
+      resource: "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-900 dark:text-emerald-100",
+    },
+    {
+      row: "bg-amber-50 dark:bg-amber-950/35",
+      resource: "bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-100",
+    },
+    {
+      row: "bg-rose-50 dark:bg-rose-950/35",
+      resource: "bg-rose-100 dark:bg-rose-900/50 text-rose-900 dark:text-rose-100",
+    },
+    {
+      row: "bg-teal-50 dark:bg-teal-950/35",
+      resource: "bg-teal-100 dark:bg-teal-900/50 text-teal-900 dark:text-teal-100",
+    },
+  ];
+
+  return createPortal(
+    <div className="fixed inset-0 z-[220] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-4xl max-h-[90vh] buffer-card shadow-xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b buffer-border shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-base font-bold buffer-text truncate">
+              Content Allocation – Resource Wise
+            </h3>
+            <p className="text-[11px] buffer-text-muted mt-0.5">
+              {formatDateLabel(dateKey)} · Social / News / Full · Channel sharing
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            aria-label="Close"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-auto p-4 space-y-6">
+          {channelsLoading ? (
+            <div className="flex flex-col items-center justify-center py-16 gap-3">
+              <Loader2 size={28} className="animate-spin text-indigo-500" />
+              <p className="text-sm text-gray-500 dark:text-gray-400">Loading allocation…</p>
+            </div>
+          ) : !hasAllocation && !hasChannelTotals && !hasShare ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <BarChart3 size={32} className="text-gray-300 dark:text-gray-600 mb-3" />
+              <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                No allocation data for this date
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 max-w-sm">
+                Assign resources and publish channels (TT News / TT Media) on tasks to see counts here.
+              </p>
+            </div>
+          ) : (
+            <>
+              {hasChannelTotals && (
+                <section className="space-y-2">
+                  <div>
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Channel Totals
+                    </h4>
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                      Videos assigned to each channel (each task counted once per channel).
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                    <table className="w-full border-collapse min-w-[420px]">
+                      <thead>
+                        <tr>
+                          <th className={`${thBase} text-left bg-slate-700 text-white`}>Channel</th>
+                          <th className={`${thBase} bg-sky-600 text-white`}>Social</th>
+                          <th className={`${thBase} bg-violet-600 text-white`}>News</th>
+                          <th className={`${thBase} bg-emerald-600 text-white`}>Full</th>
+                          <th className={`${thBase} bg-rose-600 text-white`}>Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {channelAllocation.channels.map((ch, idx) => (
+                          <tr
+                            key={ch.name}
+                            className={`${CHANNEL_ROW_TONES[idx % CHANNEL_ROW_TONES.length]} hover:brightness-[0.98] dark:hover:brightness-110`}
+                          >
+                            <td className={`${tdLeft} font-bold text-gray-800 dark:text-gray-100`}>
+                              {ch.name}
+                            </td>
+                            <td className={`${tdBase} text-sky-700 dark:text-sky-300 font-semibold`}>
+                              {ch.social}
+                            </td>
+                            <td className={`${tdBase} text-violet-700 dark:text-violet-300 font-semibold`}>
+                              {ch.news}
+                            </td>
+                            <td className={`${tdBase} text-emerald-700 dark:text-emerald-300 font-semibold`}>
+                              {ch.full}
+                            </td>
+                            <td className={`${tdBase} text-rose-700 dark:text-rose-300 font-black`}>
+                              {ch.total}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-amber-100 dark:bg-amber-900/40">
+                          <td className="px-3 py-2.5 text-sm font-black uppercase tracking-wider text-amber-900 dark:text-amber-200 text-left">
+                            Total
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-sky-800 dark:text-sky-200">
+                            {channelAllocation.totals.social}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-violet-800 dark:text-violet-200">
+                            {channelAllocation.totals.news}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-emerald-800 dark:text-emerald-200">
+                            {channelAllocation.totals.full}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-rose-800 dark:text-rose-200">
+                            {channelAllocation.totals.total}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {hasAllocation && (
+                <section className="space-y-2">
+                  <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    Resource × Channel
+                  </h4>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                    <table className="w-full border-collapse min-w-[520px]">
+                      <thead>
+                        <tr>
+                          <th className={`${thBase} text-left bg-slate-700 text-white`}>Resource</th>
+                          <th className={`${thBase} text-left bg-slate-600 text-white`}>Channel</th>
+                          <th className={`${thBase} bg-sky-600 text-white`}>Social</th>
+                          <th className={`${thBase} bg-violet-600 text-white`}>News</th>
+                          <th className={`${thBase} bg-emerald-600 text-white`}>Full</th>
+                          <th className={`${thBase} bg-rose-600 text-white`}>Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {allocation.resources.map((resource, resourceIdx) => {
+                          const tone = RESOURCE_ROW_TONES[resourceIdx % RESOURCE_ROW_TONES.length];
+                          return resource.channels.map((ch, idx) => (
+                            <tr
+                              key={`${resource.key}-${ch.name}`}
+                              className={`${tone.row} hover:brightness-[0.98] dark:hover:brightness-110`}
+                            >
+                              {idx === 0 && (
+                                <td
+                                  rowSpan={resource.channels.length}
+                                  className={`${tdLeft} align-middle font-bold ${tone.resource} border-r border-black/5 dark:border-white/10 whitespace-nowrap`}
+                                >
+                                  {resource.name}
+                                </td>
+                              )}
+                              <td className={`${tdLeft} text-gray-700 dark:text-gray-200 font-medium`}>
+                                {ch.name}
+                              </td>
+                              <td className={`${tdBase} text-sky-700 dark:text-sky-300 font-semibold`}>
+                                {ch.social}
+                              </td>
+                              <td className={`${tdBase} text-violet-700 dark:text-violet-300 font-semibold`}>
+                                {ch.news}
+                              </td>
+                              <td className={`${tdBase} text-emerald-700 dark:text-emerald-300 font-semibold`}>
+                                {ch.full}
+                              </td>
+                              <td className={`${tdBase} text-rose-700 dark:text-rose-300 font-black`}>
+                                {ch.total}
+                              </td>
+                            </tr>
+                          ));
+                        })}
+                        <tr className="bg-amber-100 dark:bg-amber-900/40">
+                          <td
+                            colSpan={2}
+                            className="px-3 py-2.5 text-sm font-black uppercase tracking-wider text-amber-900 dark:text-amber-200 text-left"
+                          >
+                            Total
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-sky-800 dark:text-sky-200">
+                            {allocation.totals.social}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-violet-800 dark:text-violet-200">
+                            {allocation.totals.news}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-emerald-800 dark:text-emerald-200">
+                            {allocation.totals.full}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-rose-800 dark:text-rose-200">
+                            {allocation.totals.total}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {hasShare && (
+                <section className="space-y-2">
+                  <div>
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Task Channel Sharing
+                    </h4>
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                      Each task counted once by its publish-channel set (shared vs single channel).
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                    <table className="w-full border-collapse min-w-[560px]">
+                      <thead>
+                        <tr>
+                          <th className={`${thBase} text-left bg-slate-700 text-white`}>Sharing</th>
+                          <th className={`${thBase} text-left bg-slate-600 text-white`}>Channels</th>
+                          <th className={`${thBase} bg-slate-500 text-white`}>Tasks</th>
+                          <th className={`${thBase} bg-sky-600 text-white`}>Social</th>
+                          <th className={`${thBase} bg-violet-600 text-white`}>News</th>
+                          <th className={`${thBase} bg-emerald-600 text-white`}>Full</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {channelShare.rows.map((row, idx) => (
+                          <tr
+                            key={row.channels.join("|")}
+                            className={`${SHARE_ROW_TONES[idx % SHARE_ROW_TONES.length]} hover:brightness-[0.98] dark:hover:brightness-110`}
+                          >
+                            <td className={`${tdLeft} font-bold text-gray-800 dark:text-gray-100 whitespace-nowrap`}>
+                              {sharingPatternLabel(row.channelCount)}
+                            </td>
+                            <td className={`${tdLeft} text-gray-700 dark:text-gray-200`}>
+                              <div className="flex flex-wrap gap-1">
+                                {row.channels.map((name) => (
+                                  <span
+                                    key={name}
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white/70 dark:bg-gray-900/40 border border-black/5 dark:border-white/10"
+                                  >
+                                    {name}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className={`${tdBase} text-slate-800 dark:text-slate-200 font-black`}>
+                              {row.tasks}
+                            </td>
+                            <td className={`${tdBase} text-sky-700 dark:text-sky-300 font-semibold`}>
+                              {row.social}
+                            </td>
+                            <td className={`${tdBase} text-violet-700 dark:text-violet-300 font-semibold`}>
+                              {row.news}
+                            </td>
+                            <td className={`${tdBase} text-emerald-700 dark:text-emerald-300 font-semibold`}>
+                              {row.full}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-amber-100 dark:bg-amber-900/40">
+                          <td
+                            colSpan={2}
+                            className="px-3 py-2.5 text-sm font-black uppercase tracking-wider text-amber-900 dark:text-amber-200 text-left"
+                          >
+                            Total
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-slate-800 dark:text-slate-100">
+                            {channelShare.totals.tasks}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-sky-800 dark:text-sky-200">
+                            {channelShare.totals.social}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-violet-800 dark:text-violet-200">
+                            {channelShare.totals.news}
+                          </td>
+                          <td className="px-3 py-2.5 text-sm font-black tabular-nums text-center text-emerald-800 dark:text-emerald-200">
+                            {channelShare.totals.full}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /* ─── Date Group ─── */
 const DateGroup = memo(function DateGroup({ 
-  dateKey, tasks, onMove, onDelete, onEdit, onPreview, onDropTask, onPreviewThumbnail, onOpenDetail, onDownloadVoiceOver, voiceOverDownloadingIds, defaultOpen, variant,
+  dateKey, tasks, onMove, onDelete, onEdit, onPreview, onDropTask, onOpenDetail, onDownloadVoiceOver, voiceOverDownloadingIds, defaultOpen, variant,
   isSelected, onSelect,
   playingTaskId, audioPlaying, audioLoading, onPlayToggle,
   onDeleteDateVoiceOvers, deletingDateVoiceOversKey,
@@ -1584,6 +2050,7 @@ const DateGroup = memo(function DateGroup({
   const [open, setOpen] = useState(defaultOpen);
   const [isOver, setIsOver] = useState(false);
   const [assigneeFilter, setAssigneeFilter] = useState(null);
+  const [allocationOpen, setAllocationOpen] = useState(false);
 
   const displayedTasks = useMemo(
     () => (assigneeFilter ? tasks.filter((t) => taskMatchesAssigneeFilter(t, assigneeFilter)) : tasks),
@@ -1775,6 +2242,14 @@ const DateGroup = memo(function DateGroup({
             >
               <Eye size={10} /> <span className="hidden sm:inline">Preview</span>
             </button>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setAllocationOpen(true); }}
+              className="inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-1 rounded-full bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300 hover:bg-teal-200 dark:hover:bg-teal-900/60 transition-colors shadow-sm shrink-0"
+              title="Content allocation by resource and channel"
+            >
+              <BarChart3 size={10} /> <span className="hidden sm:inline">Allocation</span>
+            </button>
             <span
               className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm shrink-0 ${CONTENT_TYPE_PILL.social}`}
               title={`${contentTypeCounts.social} Social`}
@@ -1912,7 +2387,6 @@ const DateGroup = memo(function DateGroup({
               onMove={onMove} 
               onDelete={onDelete} 
               onEdit={onEdit} 
-              onPreviewThumbnail={onPreviewThumbnail} 
               onOpenDetail={onOpenDetail} 
               onDownloadVoiceOver={onDownloadVoiceOver} 
               voiceOverDownloadingIds={voiceOverDownloadingIds}
@@ -1931,6 +2405,13 @@ const DateGroup = memo(function DateGroup({
           )}
         </div>
       )}
+
+      <ResourceAllocationModal
+        open={allocationOpen}
+        onClose={() => setAllocationOpen(false)}
+        tasks={tasks}
+        dateKey={dateKey}
+      />
     </div>
 
   );
@@ -1950,15 +2431,17 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
   const [urlInput, setUrlInput] = useState("");
   const [title, setTitle] = useState("");
   const [platform, setPlatform] = useState("youtube");
-  const [contentFormat, setContentFormat] = useState([]);
+  const [contentFormat, setContentFormat] = useState(["short"]);
   const [contentType, setContentType] = useState("");
   const [assignedTo, setAssignedTo] = useState([]);
+  const [publishChannelIds, setPublishChannelIds] = useState([]);
+  const [publishChannelOptions, setPublishChannelOptions] = useState([]);
+  const [publishChannelsLoading, setPublishChannelsLoading] = useState(false);
   const [scheduledDate, setScheduledDate] = useState(null);
   const [notes, setNotes] = useState("");
   const [script, setScript] = useState("");
-  const [pendingVoiceFile, setPendingVoiceFile] = useState(null);
-  const [markVoiceOverRemoved, setMarkVoiceOverRemoved] = useState(false);
-  const voiceOverInputRef = useRef(null);
+  const [ttMediaScript, setTtMediaScript] = useState("");
+  const [ttBharatScript, setTtBharatScript] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [initialized, setInitialized] = useState(false);
@@ -1968,6 +2451,53 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
     setAssignedTo(resolveAssigneeIds(editTask.assignedTo));
   }, [open, editTask, assignedOptions.length]);
 
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    (async () => {
+      setPublishChannelsLoading(true);
+      try {
+        const res = await api.get("/channels");
+        if (cancelled) return;
+        const languageRank = (lang) => {
+          const l = String(lang || "").trim().toLowerCase();
+          if (l === "tamil") return 0;
+          if (l === "hindi") return 1;
+          if (!l) return 99;
+          return 10;
+        };
+        const options = (Array.isArray(res.data) ? res.data : [])
+          .filter((c) => c && c.publish)
+          .map((c) => ({
+            value: String(c._id),
+            label: c.name || "Untitled",
+            publishChannelId: c.publishChannelId || null,
+            language: c.language || null,
+          }))
+          .sort((a, b) => {
+            const lr = languageRank(a.language) - languageRank(b.language);
+            if (lr !== 0) return lr;
+            const langCmp = String(a.language || "").localeCompare(String(b.language || ""), undefined, {
+              sensitivity: "base",
+            });
+            if (langCmp !== 0) return langCmp;
+            return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+          });
+        setPublishChannelOptions(options);
+      } catch {
+        if (!cancelled) {
+          setPublishChannelOptions([]);
+          toast.error("Failed to load publish channels");
+        }
+      } finally {
+        if (!cancelled) setPublishChannelsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   if (open && !initialized) {
     setError(null);
     const defaultDate = new Date(Date.now() + 86_400_000).toISOString().split("T")[0];
@@ -1975,26 +2505,34 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
       setUrlInput(editTask.url || (editTask.videoId ? `https://www.youtube.com/watch?v=${editTask.videoId}` : ""));
       setTitle(editTask.title || "");
       setPlatform(editTask.platform || "youtube");
-      setContentFormat(Array.isArray(editTask.contentFormat) ? editTask.contentFormat : (editTask.contentFormat ? [editTask.contentFormat] : []));
+      setContentFormat(
+        Array.isArray(editTask.contentFormat) && editTask.contentFormat.length > 0
+          ? editTask.contentFormat
+          : editTask.contentFormat
+            ? [editTask.contentFormat]
+            : ["short"],
+      );
       setContentType(editTask.contentType === "social" || editTask.contentType === "news" ? editTask.contentType : "");
       setAssignedTo(resolveAssigneeIds(editTask.assignedTo));
+      setPublishChannelIds(resolvePublishChannelIds(editTask.publishChannels));
       setScheduledDate(editTask.scheduledDate ? toDateKey(editTask.scheduledDate) : defaultDate);
       setNotes(editTask.notes || "");
       setScript(editTask.script || "");
-      setPendingVoiceFile(null);
-      setMarkVoiceOverRemoved(false);
+      setTtMediaScript(editTask.ttMediaScript || "");
+      setTtBharatScript(editTask.ttBharatScript || "");
     } else {
       setUrlInput("");
       setTitle("");
       setPlatform("youtube");
-      setContentFormat([]);
+      setContentFormat(["short"]);
       setContentType("");
       setAssignedTo([]);
+      setPublishChannelIds([]);
       setScheduledDate(defaultDate);
       setNotes("");
       setScript("");
-      setPendingVoiceFile(null);
-      setMarkVoiceOverRemoved(false);
+      setTtMediaScript("");
+      setTtBharatScript("");
     }
     setInitialized(true);
   }
@@ -2017,15 +2555,29 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
       setError("Select Social or News to save.");
       return;
     }
+    const formats = Array.isArray(contentFormat)
+      ? contentFormat.filter((f) => f === "short" || f === "long")
+      : contentFormat === "short" || contentFormat === "long"
+        ? [contentFormat]
+        : [];
+    if (formats.length === 0) {
+      setError("Select Shorts or Long to save.");
+      return;
+    }
+    if (!Array.isArray(publishChannelIds) || publishChannelIds.length === 0) {
+      setError("Select at least one Publish channel to save.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       const payload = {
         title: title.trim(),
         platform: activePlatform,
-        contentFormat: Array.isArray(contentFormat) ? contentFormat : (contentFormat ? [contentFormat] : []),
+        contentFormat: formats,
         contentType: contentType === "social" || contentType === "news" ? contentType : "",
         assignedTo: (Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : [])).slice(0, 1),
+        publishChannels: Array.isArray(publishChannelIds) ? publishChannelIds : [],
         url: urlInput.trim(),
         videoId: ytId || "",
         thumbnail: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "",
@@ -2034,11 +2586,11 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
         scheduledDate: scheduledDate || null,
         notes,
         script,
+        ttMediaScript,
+        ttBharatScript,
       };
-      let taskId;
       if (isEdit) {
         await api.put(`/video-tasks/${editTask._id}`, payload);
-        taskId = editTask._id;
         toast.success("Updated");
       } else {
         payload.channelName = "";
@@ -2046,14 +2598,8 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
         payload.views = 0;
         payload.viewsText = "";
         payload.duration = "";
-        const { data } = await api.post("/video-tasks", payload);
-        taskId = data._id;
+        await api.post("/video-tasks", payload);
         toast.success("Added to board");
-      }
-      if (pendingVoiceFile && taskId) {
-        await uploadVoiceOverFile(taskId, pendingVoiceFile);
-      } else if (markVoiceOverRemoved && taskId) {
-        await api.delete(`/video-tasks/${taskId}/voice-over`);
       }
       onClose();
       void onSaved?.();
@@ -2078,91 +2624,73 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">YouTube, Instagram, Facebook, or any website URL</p>
         </div>
         <div className="px-5 py-4 space-y-3 max-h-[65vh] overflow-y-auto">
-          {/* Platform selector */}
-          <div className="flex gap-1">
-            {PLATFORM_OPTIONS.map((p) => {
-              const Icon = p.icon;
-              const isActive = activePlatform === p.value;
-              return (
-                <button
-                  key={p.value}
-                  type="button"
-                  onClick={() => setPlatform(p.value)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-[10px] font-semibold transition-all border ${
-                    isActive
-                      ? "border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm"
-                      : "border-transparent text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  }`}
-                >
-                  <Icon size={14} /> {p.label}
-                </button>
-              );
-            })}
-          </div>
+          {/* URL + Title — same row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">URL</label>
+              <div className="relative">
+                <ActiveIcon size={14} className={`absolute left-2.5 top-1/2 -translate-y-1/2 ${PLATFORM_META[activePlatform]?.color || "text-gray-400"}`} />
+                <input
+                  type="text"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="https://…"
+                  className="w-full pl-8 pr-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                />
+              </div>
+              {ytId && (
+                <div className="mt-2 flex items-center gap-2">
+                  <img src={`https://i.ytimg.com/vi/${ytId}/default.jpg`} alt="" className="w-16 h-10 rounded object-cover bg-gray-100 dark:bg-gray-700" />
+                  <span className="text-[10px] text-gray-500 dark:text-gray-400">Video ID: {ytId}</span>
+                </div>
+              )}
+            </div>
 
-          {/* URL input */}
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">URL</label>
-            <div className="relative">
-              <ActiveIcon size={14} className={`absolute left-2.5 top-1/2 -translate-y-1/2 ${PLATFORM_META[activePlatform]?.color || "text-gray-400"}`} />
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Title</label>
               <input
                 type="text"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder={activePlat.placeholder}
-                className="w-full pl-8 pr-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Enter title"
+                className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
               />
             </div>
-            {ytId && (
-              <div className="mt-2 flex items-center gap-2">
-                <img src={`https://i.ytimg.com/vi/${ytId}/default.jpg`} alt="" className="w-16 h-10 rounded object-cover bg-gray-100 dark:bg-gray-700" />
-                <span className="text-[10px] text-gray-500 dark:text-gray-400">Video ID: {ytId}</span>
-              </div>
-            )}
           </div>
-
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Title</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Enter title"
-              className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
-              Content Type <span className="text-red-500">*</span>
-            </label>
-            <div className="flex gap-1.5 w-full">
-              {CONTENT_TYPE_OPTIONS.map((opt) => {
-                const isSelected = contentType === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      setContentType(opt.value);
-                      setError("");
-                    }}
-                    className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
-                      isSelected
-                        ? `${CONTENT_TYPE_PILL[opt.value]} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Format + Assignee (+ Date on desktop) — equal columns, controls fill width */}
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
+          {/* Content Type + Content Format — same row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Content Type <span className="text-red-500">*</span>
+              </label>
+              <div className="flex gap-1.5 w-full">
+                {CONTENT_TYPE_OPTIONS.map((opt) => {
+                  const isSelected = contentType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setContentType(opt.value);
+                        setError("");
+                      }}
+                      className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                        isSelected
+                          ? `${CONTENT_TYPE_PILL[opt.value]} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Content Format <span className="text-red-500">*</span>
+              </label>
               <div className="flex gap-1.5 w-full">
                 {FORMAT_OPTIONS.map((f) => {
                   const isSelected = Array.isArray(contentFormat) ? contentFormat.includes(f.value) : contentFormat === f.value;
@@ -2171,15 +2699,16 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
                       key={f.value}
                       type="button"
                       onClick={() => {
+                        let next;
                         if (Array.isArray(contentFormat)) {
-                          if (isSelected) {
-                            setContentFormat(contentFormat.filter(format => format !== f.value));
-                          } else {
-                            setContentFormat([...contentFormat, f.value]);
-                          }
+                          next = isSelected
+                            ? contentFormat.filter((format) => format !== f.value)
+                            : [...contentFormat, f.value];
                         } else {
-                          setContentFormat(isSelected ? [] : [f.value]);
+                          next = isSelected ? [] : [f.value];
                         }
+                        setContentFormat(next);
+                        if (next.length > 0) setError("");
                       }}
                       className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
                         isSelected
@@ -2193,34 +2722,36 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
                 })}
               </div>
             </div>
+          </div>
 
+          {/* Assignee + Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
-              <div className="flex gap-1.5 w-full">
-                {assignedOptions.map((a) => {
-                  const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
-                  return (
-                    <button
-                      key={a.value}
-                      type="button"
-                      title={a.label}
-                      onClick={() => {
-                        setAssignedTo(isSelected ? [] : [a.value]);
-                      }}
-                      className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
-                        isSelected
-                          ? `${assignedPillClass(a.value)} border-current shadow-sm`
-                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                      }`}
-                    >
-                      {assigneeCapsuleLabel(a.label)}
-                    </button>
-                  );
-                })}
-              </div>
+              <label
+                htmlFor="content-modal-assigned-to"
+                className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1"
+              >
+                Assigned to
+              </label>
+              <select
+                id="content-modal-assigned-to"
+                value={Array.isArray(assignedTo) && assignedTo.length > 0 ? assignedTo[0] : ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setAssignedTo(v ? [v] : []);
+                }}
+                className="w-full h-[38px] px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+              >
+                <option value="">Unassigned</option>
+                {assignedOptions.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="col-span-2 md:col-span-1 min-w-0 flex flex-col">
+            <div className="min-w-0 flex flex-col">
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Scheduled Date</label>
               <input
                 type="date"
@@ -2231,6 +2762,58 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
               />
             </div>
           </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Publish channels <span className="text-red-500">*</span>
+              <span className="ml-1 font-normal text-gray-400 dark:text-gray-500">(multi-select · Publish On only)</span>
+            </label>
+            {publishChannelsLoading ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">Loading channels…</p>
+            ) : publishChannelOptions.length === 0 ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">
+                No publish-enabled channels yet. Enable Publish on a channel under Prompts → Channels.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {publishChannelOptions.map((ch) => {
+                  const isSelected = publishChannelIds.includes(ch.value);
+                  return (
+                    <button
+                      key={ch.value}
+                      type="button"
+                      title={[ch.language, ch.publishChannelId || ch.label].filter(Boolean).join(" · ")}
+                      onClick={() => {
+                        setPublishChannelIds((prev) => {
+                          const next = isSelected
+                            ? prev.filter((id) => id !== ch.value)
+                            : [...prev, ch.value];
+                          if (next.length > 0) setError("");
+                          return next;
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                        isSelected
+                          ? "bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300 border-primary-300 dark:border-primary-700 shadow-sm"
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      <span className="truncate max-w-[9rem]">{ch.label}</span>
+                      {ch.language && (
+                        <span className="text-[9px] font-bold uppercase opacity-70">{ch.language}</span>
+                      )}
+                      {ch.publishChannelId && (
+                        <span className="text-[9px] font-mono font-normal opacity-70 tabular-nums">
+                          {ch.publishChannelId}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Notes (optional)</label>
             <textarea
@@ -2242,81 +2825,34 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Script (optional)</label>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Tamil Thuli Script (optional)</label>
             <textarea
               value={script}
               onChange={(e) => setScript(e.target.value)}
               rows={4}
-              placeholder="Paste or write the video script…"
+              placeholder="Paste or write the Tamil Thuli script…"
               className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-y min-h-[5rem]"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Voice-over (optional)</label>
-            {isEdit && editTask?.voiceOverStoredName && !markVoiceOverRemoved && !pendingVoiceFile && (
-              <div className="flex flex-wrap items-center gap-2 mb-2 text-[11px]">
-                <span className="text-gray-600 dark:text-gray-400 truncate max-w-[200px]" title={editTask.voiceOverOriginalName || ""}>
-                  Current: {editTask.voiceOverOriginalName || "Uploaded file"}
-                </span>
-                <button
-                  type="button"
-                  className="text-emerald-600 dark:text-emerald-400 font-semibold hover:underline"
-                  onClick={async () => {
-                    try {
-                      await downloadVoiceOverFile(editTask);
-                      toast.success("Download started");
-                    } catch (e) {
-                      toast.error(e.message || "Download failed");
-                    }
-                  }}
-                >
-                  Download
-                </button>
-                <button
-                  type="button"
-                  className="text-red-600 dark:text-red-400 font-semibold hover:underline"
-                  onClick={() => {
-                    setMarkVoiceOverRemoved(true);
-                    setPendingVoiceFile(null);
-                    if (voiceOverInputRef.current) voiceOverInputRef.current.value = "";
-                  }}
-                >
-                  Remove
-                </button>
-              </div>
-            )}
-            <input
-              ref={voiceOverInputRef}
-              type="file"
-              accept={VOICE_OVER_ACCEPT}
-              className="w-full text-[11px] text-gray-700 dark:text-gray-200 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-gray-200 file:text-gray-800 dark:file:bg-gray-700 dark:file:text-gray-100 hover:file:bg-gray-300 dark:hover:file:bg-gray-600"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) {
-                  if (!isVoiceOverFileAllowed(f)) {
-                    toast.error(`Unsupported file type. Use: ${voiceOverFileTypeHint()}`);
-                    e.target.value = "";
-                    return;
-                  }
-                  const sizeError = validateVoiceOverFileSize(f);
-                  if (sizeError) {
-                    toast.error(sizeError);
-                    e.target.value = "";
-                    return;
-                  }
-                  setPendingVoiceFile(f);
-                  setMarkVoiceOverRemoved(false);
-                }
-              }}
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">TT Media Script (optional)</label>
+            <textarea
+              value={ttMediaScript}
+              onChange={(e) => setTtMediaScript(e.target.value)}
+              rows={4}
+              placeholder="Paste or write the TT Media script…"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-y min-h-[5rem]"
             />
-            <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-1">
-              Max {formatVoiceOverMaxSize()}. Formats: {voiceOverFileTypeHint()}. Saving replaces any existing voice-over file.
-            </p>
-            {pendingVoiceFile && (
-              <p className="text-[10px] text-emerald-700 dark:text-emerald-300 mt-1 font-medium truncate" title={pendingVoiceFile.name}>
-                Selected: {pendingVoiceFile.name}
-              </p>
-            )}
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">TT Bharat Script (optional)</label>
+            <textarea
+              value={ttBharatScript}
+              onChange={(e) => setTtBharatScript(e.target.value)}
+              rows={4}
+              placeholder="Paste or write the TT Bharat script…"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 resize-y min-h-[5rem]"
+            />
           </div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
@@ -2388,14 +2924,11 @@ export default function ProductionHub() {
   const [selectedDateKeys, setSelectedDateKeys] = useState([]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
-  const [contentEditorFilter, setContentEditorFilter] = useState(null);
-  const [showEditorDropdown, setShowEditorDropdown] = useState(false);
   const [voiceOverDownloadingIds, setVoiceOverDownloadingIds] = useState(() => new Set());
   const [voBulkDeleteModal, setVoBulkDeleteModal] = useState(null);
   const [voBulkDeleting, setVoBulkDeleting] = useState(false);
   const [deletingDateVoiceOversKey, setDeletingDateVoiceOversKey] = useState(null);
   const typeDropdownRef = useRef(null);
-  const editorDropdownRef = useRef(null);
 
   // Custom Audio Player State
   const audioRef = useRef(null);
@@ -2729,17 +3262,12 @@ export default function ProductionHub() {
   useEffect(() => {
     // Clear selection when changing view
     setSelectedDateKeys([]);
-    setContentEditorFilter(null);
-    setShowEditorDropdown(false);
   }, [viewMode]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (typeDropdownRef.current && !typeDropdownRef.current.contains(event.target)) {
         setShowTypeDropdown(false);
-      }
-      if (editorDropdownRef.current && !editorDropdownRef.current.contains(event.target)) {
-        setShowEditorDropdown(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -2833,7 +3361,7 @@ export default function ProductionHub() {
     }
   }, [voBulkDeleteModal, syncBoardAfterMutation]);
 
-  const filterListBase = useCallback((list) => {
+  const filterList = useCallback((list) => {
     let l = [...list];
     if (activeType !== "all") l = l.filter((t) => t.channelType === activeType);
     if (search.trim()) {
@@ -2844,45 +3372,14 @@ export default function ProductionHub() {
           t.channelName?.toLowerCase().includes(q) ||
           t.notes?.toLowerCase().includes(q) ||
           t.script?.toLowerCase().includes(q) ||
-          t.voiceOverOriginalName?.toLowerCase().includes(q) ||
-          getContentEditorName(t)?.toLowerCase().includes(q),
+          t.voiceOverOriginalName?.toLowerCase().includes(q),
       );
     }
     return l;
   }, [activeType, search]);
 
-  const filterList = useCallback((list) => {
-    let l = filterListBase(list);
-    if (contentEditorFilter) {
-      l = l.filter((t) => taskMatchesContentEditorFilter(t, contentEditorFilter));
-    }
-    return l;
-  }, [filterListBase, contentEditorFilter]);
-
   const filteredDated = useMemo(() => filterList(datedTasks), [filterList, datedTasks]);
   const filteredCompleted = useMemo(() => filterList(completedTasks), [filterList, completedTasks]);
-
-  const showScriptEditorFilter = viewMode === "schedule" || viewMode === "completed";
-
-  const contentEditorViewTasks = useMemo(
-    () => tasksForScriptEditorView(viewMode, datedTasks, completedTasks),
-    [viewMode, datedTasks, completedTasks],
-  );
-
-  const contentEditorOptions = useMemo(() => {
-    if (!showScriptEditorFilter) return [];
-    let pool = contentEditorViewTasks;
-    if (activeType !== "all") {
-      pool = pool.filter((t) => t.channelType === activeType);
-    }
-    return collectContentEditors(pool);
-  }, [showScriptEditorFilter, contentEditorViewTasks, activeType]);
-
-  useEffect(() => {
-    if (contentEditorFilter && !contentEditorOptions.some((o) => o.name === contentEditorFilter)) {
-      setContentEditorFilter(null);
-    }
-  }, [contentEditorFilter, contentEditorOptions]);
 
   const filtered = useMemo(() => {
     if (viewMode === "completed") return filteredCompleted;
@@ -3037,15 +3534,6 @@ export default function ProductionHub() {
             {!loading && hasAnyTasks && (
               <>
                 <span className="hidden xl:block w-px h-4 bg-gray-200 dark:bg-gray-700 shrink-0" />
-                <ScriptEditorFilterDropdown
-                  visible={showScriptEditorFilter}
-                  options={contentEditorOptions}
-                  value={contentEditorFilter}
-                  onChange={setContentEditorFilter}
-                  open={showEditorDropdown}
-                  onOpenChange={setShowEditorDropdown}
-                  dropdownRef={editorDropdownRef}
-                />
                 <SearchInput
                   value={search}
                   onChange={setSearch}
@@ -3131,7 +3619,6 @@ export default function ProductionHub() {
                   onEdit={handleEdit}
                   onPreview={handlePreview}
                   onDropTask={handleDropTask}
-                  onPreviewThumbnail={handlePreviewThumbnail}
                   onOpenDetail={setDetailModalTask}
                   onDownloadVoiceOver={handleDownloadVoiceOver}
                   voiceOverDownloadingIds={voiceOverDownloadingIds}
@@ -3203,7 +3690,6 @@ export default function ProductionHub() {
                   onEdit={handleEdit}
                   onPreview={handlePreview}
                   onDropTask={handleDropTask}
-                  onPreviewThumbnail={handlePreviewThumbnail}
                   onOpenDetail={setDetailModalTask}
                   onDownloadVoiceOver={handleDownloadVoiceOver}
                   voiceOverDownloadingIds={voiceOverDownloadingIds}

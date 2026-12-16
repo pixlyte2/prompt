@@ -7,10 +7,54 @@ import ConfirmModal from "../../components/ConfirmModal";
 import useLoading from "../../hooks/useLoading";
 import PageSectionLoader from "../../components/PageSectionLoader";
 
+const CHANNEL_LANGUAGES = ["Tamil", "Hindi"];
+
+function PublishCheckbox({ checked, onChange, id, hint, label = "Publish" }) {
+  return (
+    <label htmlFor={id} className="flex items-start gap-2.5 cursor-pointer select-none mt-4">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500/40"
+      />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">{label}</span>
+        {hint && (
+          <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 leading-relaxed">
+            {hint}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}
+
+function LanguageSelect({ id, value, onChange }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1.5">
+        Channel language
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="buffer-input text-sm">
+        {CHANNEL_LANGUAGES.map((lang) => (
+          <option key={lang} value={lang}>{lang}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 export default function Channels() {
   const [channels, setChannels] = useState([]);
   const [name, setName] = useState("");
+  const [language, setLanguage] = useState("Tamil");
+  const [publish, setPublish] = useState(false);
   const [editName, setEditName] = useState("");
+  const [editLanguage, setEditLanguage] = useState("Tamil");
+  const [editPublish, setEditPublish] = useState(false);
+  const [overwritePublishId, setOverwritePublishId] = useState(false);
   const [loading, setLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [editingChannel, setEditingChannel] = useState(null);
@@ -36,32 +80,61 @@ export default function Channels() {
 
   useEffect(() => { loadChannels(); }, []);
 
+  const resetAddForm = () => {
+    setShowAddModal(false);
+    setName("");
+    setLanguage("Tamil");
+    setPublish(false);
+  };
+
   const createChannel = async () => {
     if (!name.trim()) return toast.error("Channel name required");
+    if (!language) return toast.error("Channel language required");
     if (channels.some(c => c.name.toLowerCase() === name.trim().toLowerCase()))
       return toast.error("Channel name already exists");
     try {
       setLoading(true);
-      const res = await api.post("/channels", { name });
+      const res = await api.post("/channels", { name, language, publish });
       setChannels(prev => [res.data, ...prev]);
-      setName("");
-      setShowAddModal(false);
+      resetAddForm();
       toast.success("Channel created");
-    } catch {
-      toast.error("Failed to create channel");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to create channel");
     } finally {
       setLoading(false);
     }
   };
 
+  const openEdit = (c) => {
+    setEditingChannel(c);
+    setEditName(c.name);
+    setEditLanguage(CHANNEL_LANGUAGES.includes(c.language) ? c.language : "Tamil");
+    setEditPublish(!!c.publish);
+    setOverwritePublishId(false);
+  };
+
   const saveEdit = async () => {
     if (!editName.trim()) return toast.error("Channel name required");
+    if (!editLanguage) return toast.error("Channel language required");
     try {
       setLoading(true);
-      const res = await api.put(`/channels/${editingChannel._id}`, { name: editName });
+      const payload = {
+        name: editName,
+        language: editLanguage,
+        publish: editPublish,
+      };
+      if (editPublish && overwritePublishId && editingChannel?.publishChannelId) {
+        payload.overwritePublishId = true;
+      }
+      const res = await api.put(`/channels/${editingChannel._id}`, payload);
       setChannels(prev => prev.map(c => c._id === editingChannel._id ? res.data : c));
-      toast.success("Channel updated");
+      toast.success(
+        payload.overwritePublishId
+          ? `Channel updated · new ID ${res.data.publishChannelId}`
+          : "Channel updated"
+      );
       setEditingChannel(null);
+      setOverwritePublishId(false);
     } catch {
       toast.error("Failed to update");
     } finally {
@@ -98,9 +171,18 @@ export default function Channels() {
         const d = new Date(a.createdAt) - new Date(b.createdAt);
         return sortConfig.direction === "asc" ? d : -d;
       }
+      if (sortConfig.key === "publish") {
+        const av = a.publish ? 1 : 0;
+        const bv = b.publish ? 1 : 0;
+        return sortConfig.direction === "asc" ? av - bv : bv - av;
+      }
       const cmp = (a[sortConfig.key] || "").localeCompare(b[sortConfig.key] || "");
       return sortConfig.direction === "asc" ? cmp : -cmp;
     });
+
+  const editPublishHint = editingChannel?.publishChannelId
+    ? `${editingChannel.publishChannelId} (already assigned).`
+    : "Enabling Publish assigns a name-based ID once on save (e.g. TechDaily-1001).";
 
   return (
     <AdminLayout title="Channels" titleInfo={`${channels.length} channels`} icon={Layers}>
@@ -132,6 +214,12 @@ export default function Channels() {
                 <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700" onClick={() => handleSort("name")}>
                   <span className="inline-flex items-center gap-1">Name <ArrowUpDown size={12} /></span>
                 </th>
+                <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700" onClick={() => handleSort("language")}>
+                  <span className="inline-flex items-center gap-1">Language <ArrowUpDown size={12} /></span>
+                </th>
+                <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700" onClick={() => handleSort("publish")}>
+                  <span className="inline-flex items-center gap-1">Publish <ArrowUpDown size={12} /></span>
+                </th>
                 <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700" onClick={() => handleSort("createdAt")}>
                   <span className="inline-flex items-center gap-1">Created <ArrowUpDown size={12} /></span>
                 </th>
@@ -152,13 +240,38 @@ export default function Channels() {
                         <span className="font-medium text-gray-900">{c.name}</span>
                       </div>
                     </td>
+                    <td className="px-4 py-3">
+                      {c.language ? (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-50 text-primary-700 border border-primary-200/70">
+                          {c.language}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {c.publish ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                            On
+                          </span>
+                          {c.publishChannelId != null && c.publishChannelId !== "" && (
+                            <span className="text-[11px] font-mono tabular-nums text-gray-500">
+                              {c.publishChannelId}
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-gray-500">
                       {new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100">
                         <button
-                          onClick={() => { setEditingChannel(c); setEditName(c.name); }}
+                          onClick={() => openEdit(c)}
                           className="p-1.5 rounded-md text-gray-400 hover:text-blue-600 hover:bg-blue-50"
                           title="Edit"
                         >
@@ -194,20 +307,33 @@ export default function Channels() {
             <div className="p-5 border-b border-gray-100">
               <h3 className="text-base font-semibold text-gray-900">New Channel</h3>
             </div>
-            <div className="p-5">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Channel name</label>
-              <input
-                placeholder="e.g. Instagram, YouTube..."
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && createChannel()}
-                maxLength={30}
-                className="buffer-input text-sm"
-                autoFocus
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Channel name</label>
+                <input
+                  placeholder="e.g. Instagram, YouTube..."
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && createChannel()}
+                  maxLength={30}
+                  className="buffer-input text-sm"
+                  autoFocus
+                />
+              </div>
+              <LanguageSelect
+                id="admin-add-channel-language"
+                value={language}
+                onChange={setLanguage}
+              />
+              <PublishCheckbox
+                id="admin-add-channel-publish"
+                checked={publish}
+                onChange={setPublish}
+                hint="Assigns a publish channel ID once when you create this channel."
               />
             </div>
             <div className="px-5 pb-5 flex justify-end gap-2">
-              <button onClick={() => { setShowAddModal(false); setName(""); }} className="buffer-button-secondary text-sm py-2">
+              <button onClick={resetAddForm} className="buffer-button-secondary text-sm py-2">
                 Cancel
               </button>
               <button onClick={createChannel} disabled={loading} className="buffer-button-primary text-sm py-2 flex items-center gap-1.5">
@@ -225,18 +351,51 @@ export default function Channels() {
           isOpen={true}
           title="Edit Channel"
           message={
-            <input
-              className="buffer-input text-sm mt-2"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && saveEdit()}
-              placeholder="Channel name"
-              autoFocus
-            />
+            <div className="mt-2 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                  Channel name
+                </label>
+                <input
+                  className="buffer-input text-sm"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && saveEdit()}
+                  placeholder="Channel name"
+                  autoFocus
+                />
+              </div>
+              <LanguageSelect
+                id="admin-edit-channel-language"
+                value={editLanguage}
+                onChange={setEditLanguage}
+              />
+              <PublishCheckbox
+                id="admin-edit-channel-publish"
+                checked={editPublish}
+                onChange={(v) => {
+                  setEditPublish(v);
+                  if (!v) setOverwritePublishId(false);
+                }}
+                hint={editPublishHint}
+              />
+              {editPublish && editingChannel?.publishChannelId ? (
+                <PublishCheckbox
+                  id="admin-edit-channel-overwrite-publish-id"
+                  label="Overwrite publish ID"
+                  checked={overwritePublishId}
+                  onChange={setOverwritePublishId}
+                  hint={`Replace “${editingChannel.publishChannelId}” with a new name-based ID from “${editName.trim() || editingChannel.name}”.`}
+                />
+              ) : null}
+            </div>
           }
           confirmText="Save"
           onConfirm={saveEdit}
-          onCancel={() => setEditingChannel(null)}
+          onCancel={() => {
+            setEditingChannel(null);
+            setOverwritePublishId(false);
+          }}
           loading={loading}
         />
       )}

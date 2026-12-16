@@ -669,15 +669,52 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
   const [contentFormat, setContentFormat] = useState([]);
   const [contentType, setContentType] = useState("");
   const [assignedTo, setAssignedTo] = useState([]);
+  const [publishChannelIds, setPublishChannelIds] = useState([]);
+  const [publishChannelOptions, setPublishChannelOptions] = useState([]);
+  const [publishChannelsLoading, setPublishChannelsLoading] = useState(false);
   const [scheduledDate, setScheduledDate] = useState(
     new Date(Date.now() + 86_400_000).toISOString().split("T")[0],
   );
   const [notes, setNotes] = useState("");
   const [script, setScript] = useState("");
+  const [ttMediaScript, setTtMediaScript] = useState("");
+  const [ttBharatScript, setTtBharatScript] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [initialized, setInitialized] = useState(false);
   const [showScriptAI, setShowScriptAI] = useState(false);
+
+  useEffect(() => {
+    if (!video) return;
+    let cancelled = false;
+    (async () => {
+      setPublishChannelsLoading(true);
+      try {
+        const res = await api.get("/channels");
+        if (cancelled) return;
+        const options = (Array.isArray(res.data) ? res.data : [])
+          .filter((c) => c && c.publish)
+          .map((c) => ({
+            value: String(c._id),
+            label: c.name || "Untitled",
+            publishChannelId: c.publishChannelId || null,
+            language: c.language || null,
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+        setPublishChannelOptions(options);
+      } catch {
+        if (!cancelled) {
+          setPublishChannelOptions([]);
+          toast.error("Failed to load publish channels");
+        }
+      } finally {
+        if (!cancelled) setPublishChannelsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [video]);
 
   const PLATFORM_OPTIONS = [
     { value: "youtube", label: "YouTube", icon: Youtube, placeholder: "https://youtube.com/watch?v=..." },
@@ -715,6 +752,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
     setContentFormat([]); // Initialize as empty array for multiple selection
     setContentType("");
     setAssignedTo([]); // Initialize as empty array for multiple selection
+    setPublishChannelIds([]);
     setInitialized(true);
   }
 
@@ -744,6 +782,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
         contentFormat: Array.isArray(contentFormat) ? contentFormat : (contentFormat ? [contentFormat] : []),
         contentType,
         assignedTo: (Array.isArray(assignedTo) ? assignedTo : (assignedTo ? [assignedTo] : [])).slice(0, 1),
+        publishChannels: Array.isArray(publishChannelIds) ? publishChannelIds : [],
         url: videoUrl,
         views: video.views,
         viewsText: video.viewsText,
@@ -751,6 +790,8 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
         scheduledDate,
         notes,
         script,
+        ttMediaScript,
+        ttBharatScript,
       });
       toast.success(
         (t) => (
@@ -843,36 +884,36 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
-              Content Type <span className="text-red-500">*</span>
-            </label>
-            <div className="flex gap-1.5 w-full">
-              {[
-                { value: "social", label: "Social", pill: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
-                { value: "news", label: "News", pill: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
-              ].map((opt) => {
-                const isSelected = contentType === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setContentType(opt.value)}
-                    className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
-                      isSelected
-                        ? `${opt.pill} border-current shadow-sm`
-                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+          {/* Content Type + Content Format — same row (matches Production Hub Add Content) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
+            <div className="min-w-0 flex flex-col">
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+                Content Type <span className="text-red-500">*</span>
+              </label>
+              <div className="flex gap-1.5 w-full">
+                {[
+                  { value: "social", label: "Social", pill: "bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300" },
+                  { value: "news", label: "News", pill: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" },
+                ].map((opt) => {
+                  const isSelected = contentType === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setContentType(opt.value)}
+                      className={`flex-1 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center ${
+                        isSelected
+                          ? `${opt.pill} border-current shadow-sm`
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          {/* Format + Assignee (+ Date on desktop) — matches Production Hub Add Content */}
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Content Format</label>
               <div className="flex gap-1.5 w-full">
@@ -905,34 +946,36 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
                 })}
               </div>
             </div>
+          </div>
 
+          {/* Assignee + Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
             <div className="min-w-0 flex flex-col">
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Assigned to</label>
-              <div className="flex gap-1.5 w-full">
-                {assignedOptions.map((a) => {
-                  const isSelected = Array.isArray(assignedTo) ? assignedTo.includes(a.value) : assignedTo === a.value;
-                  return (
-                    <button
-                      key={a.value}
-                      type="button"
-                      title={a.label}
-                      onClick={() => {
-                        setAssignedTo(isSelected ? [] : [a.value]);
-                      }}
-                      className={`flex-1 min-w-0 px-2 py-2 rounded-lg text-xs font-semibold border transition-all text-center truncate ${
-                        isSelected
-                          ? `${getAssigneePillClass(a.value)} border-current shadow-sm`
-                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                      }`}
-                    >
-                      {assigneeCapsuleLabel(a.label)}
-                    </button>
-                  );
-                })}
-              </div>
+              <label
+                htmlFor="schedule-modal-assigned-to"
+                className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1"
+              >
+                Assigned to
+              </label>
+              <select
+                id="schedule-modal-assigned-to"
+                value={Array.isArray(assignedTo) && assignedTo.length > 0 ? assignedTo[0] : ""}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setAssignedTo(v ? [v] : []);
+                }}
+                className="w-full h-[38px] buffer-input text-sm"
+              >
+                <option value="">Unassigned</option>
+                {assignedOptions.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="col-span-2 md:col-span-1 min-w-0 flex flex-col">
+            <div className="min-w-0 flex flex-col">
               <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Scheduled Date</label>
               <input
                 type="date"
@@ -943,6 +986,56 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
               />
             </div>
           </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">
+              Publish channels
+              <span className="ml-1 font-normal text-gray-400 dark:text-gray-500">(multi-select · Publish On only)</span>
+            </label>
+            {publishChannelsLoading ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">Loading channels…</p>
+            ) : publishChannelOptions.length === 0 ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">
+                No publish-enabled channels yet. Enable Publish on a channel under Prompts → Channels.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {publishChannelOptions.map((ch) => {
+                  const isSelected = publishChannelIds.includes(ch.value);
+                  return (
+                    <button
+                      key={ch.value}
+                      type="button"
+                      title={ch.publishChannelId || ch.label}
+                      onClick={() => {
+                        setPublishChannelIds((prev) =>
+                          isSelected
+                            ? prev.filter((id) => id !== ch.value)
+                            : [...prev, ch.value]
+                        );
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                        isSelected
+                          ? "bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300 border-primary-300 dark:border-primary-700 shadow-sm"
+                          : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
+                      }`}
+                    >
+                      <span className="truncate max-w-[9rem]">{ch.label}</span>
+                      {ch.language && (
+                        <span className="text-[9px] font-bold uppercase opacity-70">{ch.language}</span>
+                      )}
+                      {ch.publishChannelId && (
+                        <span className="text-[9px] font-mono font-normal opacity-70 tabular-nums">
+                          {ch.publishChannelId}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div>
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">Notes (optional)</label>
             <textarea
@@ -955,7 +1048,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
           </div>
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400">Script (optional)</label>
+              <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400">Tamil Thuli Script (optional)</label>
               <button
                 type="button"
                 onClick={() => setShowScriptAI(true)}
@@ -969,7 +1062,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
               value={script}
               onChange={(e) => setScript(e.target.value)}
               rows={4}
-              placeholder="Paste or write the video script, or use Get Script to generate one…"
+              placeholder="Paste or write the Tamil Thuli script, or use Get Script to generate one…"
               className="w-full buffer-input text-sm resize-y min-h-[5rem]"
             />
             {script.trim() && (
@@ -977,6 +1070,26 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
                 {scriptWordCount} words
               </p>
             )}
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">TT Media Script (optional)</label>
+            <textarea
+              value={ttMediaScript}
+              onChange={(e) => setTtMediaScript(e.target.value)}
+              rows={4}
+              placeholder="Paste or write the TT Media script…"
+              className="w-full buffer-input text-sm resize-y min-h-[5rem]"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1">TT Bharat Script (optional)</label>
+            <textarea
+              value={ttBharatScript}
+              onChange={(e) => setTtBharatScript(e.target.value)}
+              rows={4}
+              placeholder="Paste or write the TT Bharat script…"
+              className="w-full buffer-input text-sm resize-y min-h-[5rem]"
+            />
           </div>
         </div>
         <div className="flex flex-col gap-3 px-5 py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/30 flex-shrink-0">
@@ -1023,7 +1136,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
         onClose={() => setShowScriptAI(false)}
         onScriptGenerated={(generated) => {
           setScript(generated);
-          toast.success("Script added to task");
+          toast.success("Tamil Thuli script added to task");
         }}
       />
     )}

@@ -1,4 +1,5 @@
 const VideoTask = require("../models/VideoTask");
+const Channel = require("../models/channel");
 const User = require("../models/user");
 const { voiceOverExpireAtFrom } = require("../constants/voiceOverRetention");
 const {
@@ -32,6 +33,40 @@ function normalizeContentType(value) {
   return "";
 }
 
+/**
+ * Keep only company channels that have Publish enabled.
+ * Accepts ObjectIds or strings; de-dupes; empty list is allowed.
+ */
+async function normalizePublishChannels(raw, companyId) {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const ids = [
+    ...new Set(
+      list
+        .map((v) => {
+          if (v && typeof v === "object" && v._id) return String(v._id);
+          return String(v || "").trim();
+        })
+        .filter((id) => OBJECT_ID_RE.test(id))
+    ),
+  ];
+  if (ids.length === 0) return [];
+
+  const channels = await Channel.find({
+    _id: { $in: ids },
+    companyId,
+    publish: true,
+  }).select("_id");
+
+  if (channels.length !== ids.length) {
+    const error = new Error(
+      "One or more selected channels are invalid or do not have Publish enabled"
+    );
+    error.status = 400;
+    throw error;
+  }
+  return channels.map((c) => c._id);
+}
+
 function requireContentType(value) {
   const v = normalizeContentType(value);
   if (!v) {
@@ -40,6 +75,37 @@ function requireContentType(value) {
     throw error;
   }
   return v;
+}
+
+function normalizeContentFormat(raw) {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return [
+    ...new Set(
+      list
+        .map((v) => String(v || "").trim().toLowerCase())
+        .filter((v) => v === "short" || v === "long"),
+    ),
+  ];
+}
+
+function requireContentFormat(raw) {
+  const formats = normalizeContentFormat(raw);
+  if (!formats.length) {
+    const error = new Error("Select content format: Shorts or Long");
+    error.status = 400;
+    throw error;
+  }
+  return formats;
+}
+
+async function requirePublishChannels(raw, companyId) {
+  const normalized = await normalizePublishChannels(raw, companyId);
+  if (!normalized.length) {
+    const error = new Error("Select at least one Publish channel");
+    error.status = 400;
+    throw error;
+  }
+  return normalized;
 }
 
 async function normalizeAssignedTo(assignedTo, companyId) {
@@ -348,7 +414,8 @@ exports.createTask = async (req, res) => {
     const {
       videoId, title, thumbnail, channelName, channelHandle,
       channelType, views, viewsText, duration, scheduledDate, notes, script,
-      platform, url, contentFormat, assignedTo, contentType,
+      ttMediaScript, ttBharatScript,
+      platform, url, contentFormat, assignedTo, contentType, publishChannels,
     } = req.body;
 
     if (!title || !channelType) {
@@ -372,19 +439,26 @@ exports.createTask = async (req, res) => {
     }
 
     const normalizedAssignees = await normalizeAssignedTo(assignedTo || [], req.user.companyId);
+    const normalizedPublishChannels = await requirePublishChannels(
+      publishChannels,
+      req.user.companyId
+    );
 
     const task = await VideoTask.create({
       videoId: videoId || "",
       title, thumbnail, channelName, channelHandle,
       channelType, views, viewsText, duration,
       platform: platform || "youtube",
-      contentFormat: contentFormat || [],
+      contentFormat: requireContentFormat(contentFormat),
       contentType: requireContentType(contentType),
       assignedTo: normalizedAssignees,
+      publishChannels: normalizedPublishChannels,
       url: url || "",
       scheduledDate: scheduledDate ? new Date(scheduledDate) : null,
       notes: notes || "",
       script: script || "",
+      ttMediaScript: ttMediaScript || "",
+      ttBharatScript: ttBharatScript || "",
       createdBy: req.user._id,
     });
     res.status(201).json(task);
@@ -441,9 +515,9 @@ exports.updateTask = async (req, res) => {
     }
 
     const {
-      status, scheduledDate, notes, script, title, url, videoId,
+      status, scheduledDate, notes, script, ttMediaScript, ttBharatScript, title, url, videoId,
       platform, contentFormat, assignedTo, contentType, channelType, channelName, channelHandle,
-      thumbnail, views, viewsText, duration,
+      thumbnail, views, viewsText, duration, publishChannels,
     } = req.body;
 
     if (url && url.trim()) {
@@ -478,6 +552,8 @@ exports.updateTask = async (req, res) => {
 
     if (notes !== undefined) task.notes = notes;
     if (script !== undefined) task.script = script;
+    if (ttMediaScript !== undefined) task.ttMediaScript = ttMediaScript;
+    if (ttBharatScript !== undefined) task.ttBharatScript = ttBharatScript;
     if (title !== undefined) task.title = title;
 
     if (titleChanged || scriptChanged) {
@@ -486,10 +562,16 @@ exports.updateTask = async (req, res) => {
     if (url !== undefined) task.url = url;
     if (videoId !== undefined) task.videoId = videoId;
     if (platform !== undefined) task.platform = platform;
-    if (contentFormat !== undefined) task.contentFormat = contentFormat;
+    if (contentFormat !== undefined) task.contentFormat = requireContentFormat(contentFormat);
     if (contentType !== undefined) task.contentType = requireContentType(contentType);
     if (assignedTo !== undefined) {
       task.assignedTo = await normalizeAssignedTo(assignedTo, req.user.companyId);
+    }
+    if (publishChannels !== undefined) {
+      task.publishChannels = await requirePublishChannels(
+        publishChannels,
+        req.user.companyId
+      );
     }
     if (channelType !== undefined) task.channelType = channelType;
     if (channelName !== undefined) task.channelName = channelName;
