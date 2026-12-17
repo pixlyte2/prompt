@@ -37,6 +37,8 @@ import {
   VolumeX,
   Music,
   BarChart3,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 import api, { httpClient } from "../../services/api";
@@ -1662,12 +1664,55 @@ function buildTaskChannelShare(tasks, channelById) {
   return { rows, totals };
 }
 
+/** One row per task: ID, resource, content type, shared channels — sorted by share count desc. */
+function buildTaskShareDetail(tasks, channelById) {
+  const rows = [];
+
+  for (const task of tasks || []) {
+    const channels = getAllocationChannelNames(task, channelById);
+    const assignees = Array.isArray(task.assignedTo)
+      ? task.assignedTo.filter(Boolean)
+      : task.assignedTo
+        ? [task.assignedTo]
+        : [];
+    const resource =
+      assignees.length === 0
+        ? "Unassigned"
+        : assignees.map((a) => getAssigneeDisplayName(a) || String(a)).join(", ");
+    const contentType =
+      task.contentType === "social" || task.contentType === "news"
+        ? CONTENT_TYPE_OPTIONS.find((o) => o.value === task.contentType)?.label || task.contentType
+        : "—";
+    const idRaw = task.customVideoId;
+    const idNum = idRaw != null && idRaw !== "" ? Number(idRaw) : NaN;
+
+    rows.push({
+      key: String(task._id || `${resource}-${channels.join("|")}-${idRaw}`),
+      id: idRaw != null && idRaw !== "" ? String(idRaw) : "—",
+      idNum: Number.isFinite(idNum) ? idNum : Infinity,
+      resource,
+      contentType,
+      contentTypeKey: task.contentType === "social" || task.contentType === "news" ? task.contentType : "",
+      channels,
+      channelCount: channels.length,
+    });
+  }
+
+  return rows.sort((a, b) => {
+    if (b.channelCount !== a.channelCount) return b.channelCount - a.channelCount;
+    if (a.idNum !== b.idNum) return a.idNum - b.idNum;
+    return a.resource.localeCompare(b.resource);
+  });
+}
+
 function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [channelById, setChannelById] = useState(() => new Map());
+  const [taskShareSort, setTaskShareSort] = useState({ key: "channelCount", dir: "desc" });
 
   useEffect(() => {
     if (!open) return;
+    setTaskShareSort({ key: "channelCount", dir: "desc" });
     let cancelled = false;
     (async () => {
       setChannelsLoading(true);
@@ -1709,11 +1754,53 @@ function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
     [tasks, channelById],
   );
 
+  const taskShareDetail = useMemo(
+    () => buildTaskShareDetail(tasks, channelById),
+    [tasks, channelById],
+  );
+
+  const sortedTaskShareDetail = useMemo(() => {
+    const { key, dir } = taskShareSort;
+    const mult = dir === "asc" ? 1 : -1;
+    const rows = [...taskShareDetail];
+    rows.sort((a, b) => {
+      let cmp = 0;
+      if (key === "id") {
+        cmp = (a.idNum === Infinity && b.idNum === Infinity)
+          ? 0
+          : (a.idNum === Infinity ? 1 : b.idNum === Infinity ? -1 : a.idNum - b.idNum);
+      } else if (key === "resource") {
+        cmp = a.resource.localeCompare(b.resource, undefined, { sensitivity: "base" });
+      } else if (key === "contentType") {
+        cmp = a.contentType.localeCompare(b.contentType, undefined, { sensitivity: "base" });
+      } else if (key === "channels") {
+        cmp = a.channels.join(", ").localeCompare(b.channels.join(", "), undefined, { sensitivity: "base" });
+      } else {
+        cmp = a.channelCount - b.channelCount;
+      }
+      if (cmp !== 0) return cmp * mult;
+      if (a.idNum !== b.idNum) return a.idNum - b.idNum;
+      return a.resource.localeCompare(b.resource);
+    });
+    return rows;
+  }, [taskShareDetail, taskShareSort]);
+
+  const toggleTaskShareSort = (key) => {
+    setTaskShareSort((prev) => {
+      if (prev.key === key) {
+        return { key, dir: prev.dir === "asc" ? "desc" : "asc" };
+      }
+      const defaultDesc = key === "channelCount" || key === "id";
+      return { key, dir: defaultDesc ? "desc" : "asc" };
+    });
+  };
+
   if (!open) return null;
 
   const hasAllocation = allocation.resources.length > 0;
   const hasChannelTotals = channelAllocation.channels.length > 0;
   const hasShare = channelShare.rows.length > 0;
+  const hasTaskShareDetail = taskShareDetail.length > 0;
   const CHANNEL_ROW_TONES = [
     "bg-sky-50 dark:bg-sky-950/35",
     "bg-violet-50 dark:bg-violet-950/35",
@@ -1734,6 +1821,34 @@ function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
     "px-3 py-2.5 text-[11px] font-black uppercase tracking-wider text-center border-b border-white/20";
   const tdBase = "px-3 py-2 text-sm tabular-nums text-center border-b border-black/5 dark:border-white/10";
   const tdLeft = "px-3 py-2 text-sm text-left border-b border-black/5 dark:border-white/10";
+
+  const SortableTh = ({ sortKey, className, children, align = "left" }) => {
+    const active = taskShareSort.key === sortKey;
+    return (
+      <th className={`${thBase} ${align === "left" ? "text-left" : ""} ${className}`}>
+        <button
+          type="button"
+          onClick={() => toggleTaskShareSort(sortKey)}
+          className={`inline-flex items-center gap-1 w-full ${align === "left" ? "justify-start" : "justify-center"} hover:opacity-90 transition-opacity`}
+          title={`Sort by ${typeof children === "string" ? children : sortKey}`}
+        >
+          <span>{children}</span>
+          {active ? (
+            taskShareSort.dir === "asc" ? (
+              <ArrowUp size={12} className="shrink-0 opacity-95" aria-hidden />
+            ) : (
+              <ArrowDown size={12} className="shrink-0 opacity-95" aria-hidden />
+            )
+          ) : (
+            <span className="inline-flex flex-col leading-none opacity-40 shrink-0" aria-hidden>
+              <ArrowUp size={9} className="-mb-0.5" />
+              <ArrowDown size={9} />
+            </span>
+          )}
+        </button>
+      </th>
+    );
+  };
   const RESOURCE_ROW_TONES = [
     {
       row: "bg-sky-50 dark:bg-sky-950/35",
@@ -1790,7 +1905,7 @@ function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
               <Loader2 size={28} className="animate-spin text-indigo-500" />
               <p className="text-sm text-gray-500 dark:text-gray-400">Loading allocation…</p>
             </div>
-          ) : !hasAllocation && !hasChannelTotals && !hasShare ? (
+          ) : !hasAllocation && !hasChannelTotals && !hasShare && !hasTaskShareDetail ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <BarChart3 size={32} className="text-gray-300 dark:text-gray-600 mb-3" />
               <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">
@@ -2023,6 +2138,79 @@ function ResourceAllocationModal({ open, onClose, tasks, dateKey }) {
                             {channelShare.totals.full}
                           </td>
                         </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {hasTaskShareDetail && (
+                <section className="space-y-2">
+                  <div>
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                      Task Share Detail
+                    </h4>
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                      Every task listed (shared or single channel). Click a column header to sort.
+                    </p>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                    <table className="w-full border-collapse min-w-[640px]">
+                      <thead>
+                        <tr>
+                          <SortableTh sortKey="id" className="bg-slate-700 text-white">ID</SortableTh>
+                          <SortableTh sortKey="resource" className="bg-slate-600 text-white">Resource</SortableTh>
+                          <SortableTh sortKey="contentType" className="bg-slate-500 text-white">Content Type</SortableTh>
+                          <SortableTh sortKey="channels" className="bg-indigo-600 text-white">Shared Channels</SortableTh>
+                          <SortableTh sortKey="channelCount" className="bg-rose-600 text-white" align="center">
+                            Shared Channels Count
+                          </SortableTh>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sortedTaskShareDetail.map((row, idx) => (
+                          <tr
+                            key={row.key}
+                            className={`${SHARE_ROW_TONES[idx % SHARE_ROW_TONES.length]} hover:brightness-[0.98] dark:hover:brightness-110`}
+                          >
+                            <td className={`${tdLeft} font-black tabular-nums text-slate-800 dark:text-slate-100 whitespace-nowrap`}>
+                              {row.id}
+                            </td>
+                            <td className={`${tdLeft} font-bold text-gray-800 dark:text-gray-100 whitespace-nowrap`}>
+                              {row.resource}
+                            </td>
+                            <td className={tdLeft}>
+                              {row.contentTypeKey ? (
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${CONTENT_TYPE_PILL[row.contentTypeKey] || "bg-gray-100 text-gray-600"}`}
+                                >
+                                  {row.contentType}
+                                </span>
+                              ) : (
+                                <span className="text-gray-400">{row.contentType}</span>
+                              )}
+                            </td>
+                            <td className={`${tdLeft} text-gray-700 dark:text-gray-200`}>
+                              {row.channels.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {row.channels.map((name) => (
+                                    <span
+                                      key={name}
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-white/70 dark:bg-gray-900/40 border border-black/5 dark:border-white/10"
+                                    >
+                                      {name}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-gray-400 text-[11px]">—</span>
+                              )}
+                            </td>
+                            <td className={`${tdBase} text-rose-700 dark:text-rose-300 font-black`}>
+                              {row.channelCount}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>
