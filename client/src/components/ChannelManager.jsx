@@ -56,14 +56,66 @@ function LanguageSelect({ id, value, onChange, className = "" }) {
   );
 }
 
+/** Same label format as AI Chat Select Prompt: Channel - Type (model) */
+function promptOptionLabel(p) {
+  const channel = p.channelId?.name || "Unknown";
+  const type = p.promptTypeId?.name || "Unknown";
+  const model = p.aiModel ? ` (${p.aiModel})` : "";
+  return `${channel} - ${type}${model}`;
+}
+
+function DefaultPromptSelect({ id, value, onChange, prompts, disabled = false, hint }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+        Default prompt
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className="buffer-input text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+      >
+        <option value="">No default prompt</option>
+        {prompts.map((p) => (
+          <option key={p._id} value={p._id}>
+            {promptOptionLabel(p)}
+          </option>
+        ))}
+      </select>
+      {hint && (
+        <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">{hint}</p>
+      )}
+    </div>
+  );
+}
+
+function promptsForChannel(prompts, channelId) {
+  if (!channelId) return [];
+  return prompts.filter((p) => {
+    const id = p.channelId?._id || p.channelId;
+    return id && String(id) === String(channelId);
+  });
+}
+
+function defaultPromptLabel(channel, prompts) {
+  const rawId = channel?.defaultPromptId?._id || channel?.defaultPromptId;
+  if (!rawId) return null;
+  const prompt = prompts.find((p) => String(p._id) === String(rawId));
+  return prompt ? promptOptionLabel(prompt) : null;
+}
+
 export default function ChannelManager() {
   const [channels, setChannels] = useState([]);
+  const [prompts, setPrompts] = useState([]);
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("Tamil");
   const [publish, setPublish] = useState(false);
   const [editName, setEditName] = useState("");
   const [editLanguage, setEditLanguage] = useState("Tamil");
   const [editPublish, setEditPublish] = useState(false);
+  const [editDefaultPromptId, setEditDefaultPromptId] = useState("");
   const [overwritePublishId, setOverwritePublishId] = useState(false);
   const [loading, setLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -79,8 +131,12 @@ export default function ChannelManager() {
   const loadChannels = async () => {
     try {
       startLoading("page");
-      const res = await api.get("/channels");
-      setChannels(res.data);
+      const [channelsRes, promptsRes] = await Promise.all([
+        api.get("/channels"),
+        api.get("/prompts"),
+      ]);
+      setChannels(channelsRes.data);
+      setPrompts(promptsRes.data || []);
     } catch {
       toast.error("Failed to load channels");
     } finally {
@@ -120,6 +176,12 @@ export default function ChannelManager() {
     setEditName(c.name);
     setEditLanguage(CHANNEL_LANGUAGES.includes(c.language) ? c.language : "Tamil");
     setEditPublish(!!c.publish);
+    const savedId = c.defaultPromptId?._id || c.defaultPromptId || "";
+    const channelPromptIds = new Set(
+      promptsForChannel(prompts, c._id).map((p) => String(p._id))
+    );
+    const validId = savedId && channelPromptIds.has(String(savedId)) ? String(savedId) : "";
+    setEditDefaultPromptId(validId);
     setOverwritePublishId(false);
   };
 
@@ -132,6 +194,7 @@ export default function ChannelManager() {
         name: editName,
         language: editLanguage,
         publish: editPublish,
+        defaultPromptId: editDefaultPromptId || null,
       };
       if (editPublish && overwritePublishId && editingChannel?.publishChannelId) {
         payload.overwritePublishId = true;
@@ -151,6 +214,8 @@ export default function ChannelManager() {
       setLoading(false);
     }
   };
+
+  const editChannelPrompts = promptsForChannel(prompts, editingChannel?._id);
 
   const confirmDelete = async () => {
     try {
@@ -185,6 +250,12 @@ export default function ChannelManager() {
         const av = a.publish ? 1 : 0;
         const bv = b.publish ? 1 : 0;
         return sortConfig.direction === "asc" ? av - bv : bv - av;
+      }
+      if (sortConfig.key === "defaultPrompt") {
+        const aLabel = defaultPromptLabel(a, prompts) || "";
+        const bLabel = defaultPromptLabel(b, prompts) || "";
+        const cmp = aLabel.localeCompare(bLabel);
+        return sortConfig.direction === "asc" ? cmp : -cmp;
       }
       const cmp = (a[sortConfig.key] || "").localeCompare(b[sortConfig.key] || "");
       return sortConfig.direction === "asc" ? cmp : -cmp;
@@ -227,6 +298,9 @@ export default function ChannelManager() {
                 <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700 dark:hover:text-gray-300" onClick={() => handleSort("language")}>
                   <span className="inline-flex items-center gap-1">Language <ArrowUpDown size={12} /></span>
                 </th>
+                <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700 dark:hover:text-gray-300" onClick={() => handleSort("defaultPrompt")}>
+                  <span className="inline-flex items-center gap-1">Default prompt <ArrowUpDown size={12} /></span>
+                </th>
                 <th className="px-4 py-3 text-left font-medium cursor-pointer hover:text-gray-700 dark:hover:text-gray-300" onClick={() => handleSort("publish")}>
                   <span className="inline-flex items-center gap-1">Publish <ArrowUpDown size={12} /></span>
                 </th>
@@ -255,6 +329,18 @@ export default function ChannelManager() {
                     ) : (
                       <span className="text-xs text-gray-400 dark:text-gray-500">—</span>
                     )}
+                  </td>
+                  <td className="px-4 py-3 max-w-[220px]">
+                    {(() => {
+                      const label = defaultPromptLabel(c, prompts);
+                      return label ? (
+                        <span className="text-xs text-gray-700 dark:text-gray-300 truncate block" title={label}>
+                          {label}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400 dark:text-gray-500">—</span>
+                      );
+                    })()}
                   </td>
                   <td className="px-4 py-3">
                     {c.publish ? (
@@ -331,6 +417,14 @@ export default function ChannelManager() {
                 value={language}
                 onChange={setLanguage}
               />
+              <DefaultPromptSelect
+                id="add-channel-default-prompt"
+                value=""
+                onChange={() => {}}
+                prompts={[]}
+                disabled
+                hint="Create the channel and add prompts first, then set a default when editing."
+              />
               <PublishCheckbox
                 id="add-channel-publish"
                 checked={publish}
@@ -375,6 +469,18 @@ export default function ChannelManager() {
                 id="edit-channel-language"
                 value={editLanguage}
                 onChange={setEditLanguage}
+              />
+              <DefaultPromptSelect
+                id="edit-channel-default-prompt"
+                value={editDefaultPromptId}
+                onChange={setEditDefaultPromptId}
+                prompts={editChannelPrompts}
+                disabled={editChannelPrompts.length === 0}
+                hint={
+                  editChannelPrompts.length === 0
+                    ? "No prompts for this channel yet. Add prompts under Prompts, then return here."
+                    : "Only prompts for this channel. Labels match AI Chat (channel — type)."
+                }
               />
               <PublishCheckbox
                 id="edit-channel-publish"

@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { FileText, Tag, Layers } from "lucide-react";
+import { FileText, Tag } from "lucide-react";
 import PromptManager from "./PromptManager";
 import PromptTypeManager from "./PromptTypeManager";
-import ChannelManager from "./ChannelManager";
 
 export default function PromptManagementTabs() {
   const [activeTab, setActiveTab] = useState("prompts");
@@ -10,7 +9,6 @@ export default function PromptManagementTabs() {
   const tabs = [
     { key: "prompts", label: "Prompts", icon: FileText },
     { key: "types", label: "Prompt Types", icon: Tag },
-    { key: "channels", label: "Channels", icon: Layers },
   ];
 
   return (
@@ -37,7 +35,6 @@ export default function PromptManagementTabs() {
       <div className="flex-1 min-h-0">
         {activeTab === "prompts" && <PromptManager />}
         {activeTab === "types" && <PromptTypeManager />}
-        {activeTab === "channels" && <ChannelManager />}
       </div>
     </div>
   );

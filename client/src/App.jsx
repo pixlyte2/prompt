@@ -11,10 +11,12 @@ import SuperAdminLogin from "./auth/SuperAdminLogin";
 
 import AdminDashboard from "./pages/admin/Dashboard";
 import AdminPrompts from "./pages/admin/Prompts";
+import AdminChannels from "./pages/admin/Channels";
 import AIChat from "./pages/admin/AIChat";
 
 import Help from "./pages/admin/Help";
 import ContentPrompts from "./pages/content/Prompts";
+import ContentChannels from "./pages/content/Channels";
 import ViewerPrompts from "./pages/viewer/Prompts";
 import Users from "./pages/admin/Users";
 import Dashboard from "./pages/superadmin/Dashboard";
@@ -86,10 +88,28 @@ export default function App() {
         />
 
         <Route
+          path="/admin/channels"
+          element={
+            <PrivateRoute allowedRoles={["admin"]}>
+              <AdminChannels />
+            </PrivateRoute>
+          }
+        />
+
+        <Route
           path="/content/prompts"
           element={
             <PrivateRoute allowedRoles={["content_manager"]}>
               <ContentPrompts />
+            </PrivateRoute>
+          }
+        />
+
+        <Route
+          path="/content/channels"
+          element={
+            <PrivateRoute allowedRoles={["content_manager"]}>
+              <ContentChannels />
             </PrivateRoute>
           }
         />

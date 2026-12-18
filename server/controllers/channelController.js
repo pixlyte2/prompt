@@ -1,5 +1,8 @@
 const Channel = require("../models/channel");
 const Prompt = require("../models/prompt");
+const ChannelComment = require("../models/ChannelComment");
+const ChannelTaggedProduct = require("../models/ChannelTaggedProduct");
+const mongoose = require("mongoose");
 
 const CHANNEL_LANGUAGES = new Set(["Tamil", "Hindi"]);
 
@@ -8,6 +11,35 @@ function normalizeLanguage(value) {
   const lang = String(value).trim();
   if (!CHANNEL_LANGUAGES.has(lang)) return undefined; // invalid
   return lang;
+}
+
+/**
+ * Resolve defaultPromptId from the request body.
+ * Empty / null clears. When set, prompt must exist for this company and channel.
+ * Returns { ok: true, value } or { ok: false, message }.
+ */
+async function resolveDefaultPromptId(raw, { companyId, channelId }) {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === null || raw === "") return { ok: true, value: null };
+
+  const id = String(raw).trim();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return { ok: false, message: "Invalid default prompt" };
+  }
+  if (!channelId) {
+    return { ok: false, message: "Default prompt can only be set after the channel exists" };
+  }
+
+  const prompt = await Prompt.findOne({
+    _id: id,
+    companyId,
+    channelId
+  }).select("_id");
+
+  if (!prompt) {
+    return { ok: false, message: "Default prompt must belong to this channel" };
+  }
+  return { ok: true, value: prompt._id };
 }
 
 /** Channel name with spaces/special chars removed for readable IDs. */
@@ -89,12 +121,20 @@ const createChannel = async (req, res) => {
 
     const publish = !!req.body.publish;
 
+    // New channel has no prompts yet — only allow clearing / omitting defaultPromptId
+    if (req.body.defaultPromptId !== undefined && req.body.defaultPromptId !== null && req.body.defaultPromptId !== "") {
+      return res.status(400).json({
+        message: "Default prompt can only be set after the channel has prompts"
+      });
+    }
+
     const channel = new Channel({
       name,
       companyId: req.user.companyId,
       createdBy: req.user.id,
       language,
-      publish
+      publish,
+      defaultPromptId: null
     });
 
     await ensurePublishChannelId(channel, publish);
@@ -150,6 +190,17 @@ const updateChannel = async (req, res) => {
       await ensurePublishChannelId(channel, true, true);
     }
 
+    if (req.body.defaultPromptId !== undefined) {
+      const resolved = await resolveDefaultPromptId(req.body.defaultPromptId, {
+        companyId: req.user.companyId,
+        channelId: channel._id
+      });
+      if (!resolved.ok) {
+        return res.status(400).json({ message: resolved.message });
+      }
+      channel.defaultPromptId = resolved.value;
+    }
+
     await channel.save();
     res.json(channel);
   } catch (error) {
@@ -172,6 +223,16 @@ const deleteChannel = async (req, res) => {
     // Delete related prompts using actual channel name
     await Prompt.deleteMany({
       channelName: channel.name,
+      companyId: req.user.companyId
+    });
+
+    await ChannelComment.deleteMany({
+      channelId: channel._id,
+      companyId: req.user.companyId
+    });
+
+    await ChannelTaggedProduct.deleteMany({
+      channelId: channel._id,
       companyId: req.user.companyId
     });
 

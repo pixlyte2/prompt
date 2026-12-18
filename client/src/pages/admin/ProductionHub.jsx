@@ -489,7 +489,20 @@ function hasTaskNotes(task) {
 }
 
 function hasTaskScript(task) {
-  return Boolean(String(task?.script ?? "").trim());
+  return (
+    Boolean(String(task?.script ?? "").trim()) ||
+    Boolean(String(task?.ttMediaScript ?? "").trim()) ||
+    Boolean(String(task?.ttBharatScript ?? "").trim())
+  );
+}
+
+/** Combined word count across Tamil Thuli, TT Media, and TT Bharat scripts. */
+function taskScriptWordCount(task) {
+  return (
+    countWords(task?.script) +
+    countWords(task?.ttMediaScript) +
+    countWords(task?.ttBharatScript)
+  );
 }
 
 function hasTaskVoiceOver(task) {
@@ -962,7 +975,7 @@ const TaskRow = memo(function TaskRow({
         )}
 
         {hasTaskScript(task) && (() => {
-          const scriptWordCount = countWords(task.script);
+          const scriptWordCount = taskScriptWordCount(task);
           if (!scriptWordCount) return null;
           return (
             <span
@@ -2960,7 +2973,7 @@ function ContentModal({ open, onClose, onSaved, editTask }) {
               <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">Loading channels…</p>
             ) : publishChannelOptions.length === 0 ? (
               <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">
-                No publish-enabled channels yet. Enable Publish on a channel under Prompts → Channels.
+                No publish-enabled channels yet. Enable Publish on a channel under Channels.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">

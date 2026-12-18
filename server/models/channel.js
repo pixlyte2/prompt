@@ -31,6 +31,15 @@ const channelSchema = new mongoose.Schema(
       type: String,
       default: null,
       trim: true
+    },
+    /**
+     * Optional default prompt for this channel (must belong to the same channel).
+     * Saved from Prompts → Channels; consumers not wired yet.
+     */
+    defaultPromptId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Prompt",
+      default: null
     }
   },
   { timestamps: true }

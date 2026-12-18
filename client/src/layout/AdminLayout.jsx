@@ -3,13 +3,14 @@ import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
 import AssistantWidget from "../components/AssistantWidget";
 import WeekOverviewPanel from "../components/WeekOverviewPanel";
-import { BarChart3, Users, FileText, MessageSquare, HelpCircle, TrendingUp, LayoutDashboard, Mic, LineChart, Film, CalendarDays, Send } from "lucide-react";
+import { BarChart3, Users, FileText, MessageSquare, HelpCircle, TrendingUp, LayoutDashboard, Mic, LineChart, Film, CalendarDays, Send, Layers } from "lucide-react";
 import { hasRole } from "../utils/api";
 
 const adminMenu = [
   { label: "Dashboard", path: "/admin", icon: BarChart3 },
   { label: "Users", path: "/admin/users", icon: Users },
   { label: "Prompts", path: "/admin/prompts", icon: FileText },
+  { label: "Channels", path: "/admin/channels", icon: Layers },
   { label: "AI Chat", path: "/admin/ai-chat", icon: MessageSquare },
   { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
   { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
@@ -25,6 +26,7 @@ const voiceOverMenu = [{ label: "Voice-over", path: "/admin/voice-over", icon: M
 
 export const contentManagerMenu = [
   { label: "Prompts", path: "/content/prompts", icon: FileText },
+  { label: "Channels", path: "/content/channels", icon: Layers },
   { label: "Trending Hub", path: "/admin/trending-hub", icon: TrendingUp },
   { label: "Production Hub", path: "/admin/production-hub", icon: LayoutDashboard },
   { label: "Publish", path: "/admin/publish", icon: Send },

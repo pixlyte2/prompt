@@ -996,7 +996,7 @@ function ScheduleVideoModal({ video, channelType, onClose }) {
               <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">Loading channels…</p>
             ) : publishChannelOptions.length === 0 ? (
               <p className="text-[11px] text-gray-500 dark:text-gray-400 py-2">
-                No publish-enabled channels yet. Enable Publish on a channel under Prompts → Channels.
+                No publish-enabled channels yet. Enable Publish on a channel under Channels.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">

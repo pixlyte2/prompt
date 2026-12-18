@@ -14,6 +14,7 @@ import {
   Menu,
   Database,
   Send,
+  Layers,
 } from "lucide-react";
 import AdminLayout from "../../layout/AdminLayout";
 
@@ -25,7 +26,7 @@ export default function Help() {
       color: "text-gray-600",
       items: [
         "Overview: tap the stat tiles for Prompts, Users, or Prompt Types (counts come from the server).",
-        "Channels are managed under Prompts → Channels (same data as the Channels count).",
+        "Channels are managed under the Channels sidebar item (same data as the Channels count).",
         "Delivery Monitor: today’s scheduled video tasks grouped by assignee, with workload-style counts.",
         "Publish queue: open in-progress publish tasks with a quick link to the Publish screen.",
       ],
@@ -45,9 +46,20 @@ export default function Help() {
       icon: FileText,
       color: "text-indigo-600",
       items: [
-        "Three tabs: Prompts, Prompt Types, and Channels—switch tabs at the top of Prompt Management.",
+        "Two tabs: Prompts and Prompt Types—switch tabs at the top of Prompt Management.",
         "Build and edit prompts, assign channels and types, and preview before use where supported.",
-        "Filtering and lists match the live Prompt Manager, Channel Manager, and Prompt Type Manager behavior.",
+        "Filtering and lists match the live Prompt Manager and Prompt Type Manager behavior.",
+      ],
+    },
+    {
+      title: "Channels",
+      icon: Layers,
+      color: "text-teal-600",
+      items: [
+        "Separate sidebar page with Channels, Comments, and Tagged Products tabs.",
+        "Channels tab: create and edit channels, language, publish, and default prompt.",
+        "Comments tab: select a channel and add multiple comments; grid matches the Channels layout.",
+        "Tagged Products tab: link products to a channel with product ID, link, comments, and comma-separated tags.",
       ],
     },
     {
