@@ -37,7 +37,8 @@ export default function SessionWatcher() {
         pathname === "/login" ||
         pathname === "/superadmin-login" ||
         pathname === "/" ||
-        pathname === "/landing";
+        pathname === "/landing" ||
+        pathname === "/voice-over";
 
       if (!token) {
         if (!isPublicPath) {

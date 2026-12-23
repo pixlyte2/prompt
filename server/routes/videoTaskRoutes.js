@@ -26,8 +26,7 @@ const adminOrVoiceOver = allowRoles(
   "admin",
   "content_manager",
   "publisher",
-  "voice_over",
-  "voice_over_training"
+  "voice_over"
 );
 
 router.get("/stats", protect, adminOrContent, ctrl.getTaskStats);

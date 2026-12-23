@@ -5,7 +5,6 @@ const ALL_ROLES = [
   "publisher",
   "viewer",
   "voice_over",
-  "voice_over_training",
 ];
 
 const ASSIGNABLE_ROLES = [
@@ -14,7 +13,6 @@ const ASSIGNABLE_ROLES = [
   "publisher",
   "viewer",
   "voice_over",
-  "voice_over_training",
 ];
 
 /** Lower number = higher privilege (used for primary role / home redirect). */
@@ -24,8 +22,7 @@ const ROLE_PRIORITY = {
   content_manager: 2,
   publisher: 3,
   voice_over: 4,
-  voice_over_training: 5,
-  viewer: 6,
+  viewer: 5,
 };
 
 function normalizeRoles(input, fallbackRole = "viewer") {

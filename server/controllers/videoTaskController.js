@@ -149,44 +149,15 @@ function taskAllowedForVoiceOverSchedule(task) {
   return Boolean(task.scheduledDate);
 }
 
-/** Completed Production Hub tasks eligible for VO Training downloads */
-function taskAllowedForVoTraining(task) {
-  if (!task || task.status !== "completed") return false;
-  return Boolean(String(task.script ?? "").trim()) &&
-    Boolean(String(task.voiceOverStoredName ?? "").trim());
-}
-
 /** @returns {boolean} true if response was sent (403) */
-function rejectVoiceOverOutOfScope(req, res, task, options = {}) {
+function rejectVoiceOverOutOfScope(req, res, task) {
   if (isProductionStaff(req.user)) return false;
 
   const roles = getUserRoles(req.user);
-  const isVo = roles.includes("voice_over");
-  const isVoTraining = roles.includes("voice_over_training");
-
-  if (isVo && !isVoTraining) {
+  if (roles.includes("voice_over")) {
     if (taskAllowedForVoiceOverSchedule(task)) return false;
     res.status(403).json({
       message: "Voice-over role can only access scheduled, non-completed production tasks",
-    });
-    return true;
-  }
-  if (isVoTraining && !isVo) {
-    if (options.allowTraining && taskAllowedForVoTraining(task)) return false;
-    res.status(403).json({
-      message: "Voice-over training role can only download completed training tasks",
-    });
-    return true;
-  }
-  if (isVo && isVoTraining) {
-    if (
-      taskAllowedForVoiceOverSchedule(task) ||
-      (options.allowTraining && taskAllowedForVoTraining(task))
-    ) {
-      return false;
-    }
-    res.status(403).json({
-      message: "Not authorized for this voice-over task",
     });
     return true;
   }
@@ -351,22 +322,13 @@ exports.getTasks = async (req, res) => {
 
     if (!isProductionStaff(req.user)) {
       const roles = getUserRoles(req.user);
-      const canSchedule = roles.includes("voice_over");
-      const canTraining = roles.includes("voice_over_training");
-      if (canSchedule || canTraining) {
-        if (bucket === "schedule" && !canSchedule) {
-          return res.status(403).json({ message: "Not authorized to load this task list" });
-        }
-        if (bucket === "vo-training" && !canTraining) {
-          return res.status(403).json({ message: "Not authorized to load this task list" });
-        }
-        if (bucket !== "schedule" && bucket !== "vo-training") {
+      if (roles.includes("voice_over")) {
+        if (bucket !== "schedule") {
           return res.status(403).json({ message: "Not authorized to load this task list" });
         }
       }
     }
 
-    let limit;
     if (bucket === "schedule") {
       filter.status = { $ne: "completed" };
       filter.scheduledDate = { $ne: null, $exists: true };
@@ -378,30 +340,17 @@ exports.getTasks = async (req, res) => {
       ];
     } else if (bucket === "completed") {
       filter.status = "completed";
-    } else if (bucket === "vo-training") {
-      filter.status = "completed";
-      filter.script = { $exists: true, $nin: ["", null] };
-      filter.voiceOverStoredName = { $exists: true, $nin: ["", null] };
-      limit = 10;
     } else if (bucket !== "") {
-      return res.status(400).json({ message: "Invalid bucket. Use schedule, backlog, completed, or vo-training." });
+      return res.status(400).json({ message: "Invalid bucket. Use schedule, backlog, or completed." });
     }
 
-    const sort = bucket === "completed" || bucket === "vo-training"
+    const sort = bucket === "completed"
       ? { completedAt: -1, updatedAt: -1 }
       : bucket === "backlog"
         ? { updatedAt: -1 }
         : { scheduledDate: 1 };
 
-    let query = VideoTask.find(filter).sort(sort);
-    if (limit) query = query.limit(limit);
-    const tasks = await query.lean();
-
-    if (bucket === "vo-training") {
-      const filtered = tasks.filter(taskAllowedForVoTraining);
-      return res.json(filtered.slice(0, 10));
-    }
-
+    const tasks = await VideoTask.find(filter).sort(sort).lean();
     res.json(tasks);
   } catch (err) {
     console.error("getTasks error:", err.message);
@@ -475,14 +424,9 @@ exports.updateTask = async (req, res) => {
 
     const roles = getUserRoles(req.user);
     const voOnly =
-      !isProductionStaff(req.user) &&
-      (roles.includes("voice_over") || roles.includes("voice_over_training"));
+      !isProductionStaff(req.user) && roles.includes("voice_over");
 
-    if (voOnly && roles.includes("voice_over_training") && !roles.includes("voice_over")) {
-      return res.status(403).json({ message: "Not authorized to update tasks" });
-    }
-
-    if (voOnly && roles.includes("voice_over")) {
+    if (voOnly) {
       if (rejectVoiceOverOutOfScope(req, res, task)) return;
 
       const { title, script } = req.body;
@@ -671,7 +615,7 @@ exports.downloadVoiceOver = async (req, res) => {
     if (!task) {
       return res.status(404).json({ message: "Task not found" });
     }
-    if (rejectVoiceOverOutOfScope(req, res, task, { allowTraining: true })) return;
+    if (rejectVoiceOverOutOfScope(req, res, task)) return;
     if (!task?.voiceOverStoredName?.trim()) {
       return res.status(404).json({ message: "No voice-over file for this task" });
     }

@@ -95,12 +95,15 @@ function uploadErrorMessage(err) {
 }
 
 /**
- * Download task voice-over audio (authenticated). Throws on error.
+ * Download task voice-over audio. Throws on error.
  * @param {{ _id: string, voiceOverOriginalName?: string, voiceOverStoredName?: string }} task
+ * @param {{ client?: import("axios").AxiosInstance, path?: string }} [options]
  */
-export async function downloadVoiceOverFile(task) {
+export async function downloadVoiceOverFile(task, options = {}) {
+  const client = options.client || httpClient;
+  const path = options.path || `/video-tasks/${task._id}/voice-over`;
   try {
-    const res = await httpClient.get(`/video-tasks/${task._id}/voice-over`, {
+    const res = await client.get(path, {
       responseType: "blob",
       timeout: 120_000,
     });
@@ -145,11 +148,14 @@ export async function downloadVoiceOverFile(task) {
  * @param {string} taskId
  * @param {File} file
  * @param {function(number): void} [onProgress]
+ * @param {{ client?: import("axios").AxiosInstance, path?: string }} [options]
  */
-export async function uploadVoiceOverFile(taskId, file, onProgress) {
+export async function uploadVoiceOverFile(taskId, file, onProgress, options = {}) {
   const sizeError = validateVoiceOverFileSize(file);
   if (sizeError) throw new Error(sizeError);
 
+  const client = options.client || api;
+  const path = options.path || `/video-tasks/${taskId}/voice-over`;
   const timeout = voiceOverUploadTimeoutMs(file.size);
   const fd = new FormData();
   fd.append("file", file);
@@ -162,7 +168,7 @@ export async function uploadVoiceOverFile(taskId, file, onProgress) {
     }
 
     try {
-      await api.post(`/video-tasks/${taskId}/voice-over`, fd, {
+      await client.post(path, fd, {
         timeout,
         onUploadProgress: (progressEvent) => {
           if (!onProgress) return;

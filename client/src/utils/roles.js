@@ -4,7 +4,6 @@ export const ASSIGNABLE_ROLES = [
   { value: "publisher", label: "Publisher" },
   { value: "admin", label: "Admin" },
   { value: "voice_over", label: "Voice Over" },
-  { value: "voice_over_training", label: "Voice Over Training" },
 ];
 
 export const ROLE_PRIORITY = {
@@ -13,8 +12,7 @@ export const ROLE_PRIORITY = {
   content_manager: 2,
   publisher: 3,
   voice_over: 4,
-  voice_over_training: 5,
-  viewer: 6,
+  viewer: 5,
 };
 
 export const ROLE_HOME = {
@@ -23,7 +21,6 @@ export const ROLE_HOME = {
   publisher: "/admin/publish",
   viewer: "/viewer",
   voice_over: "/admin/voice-over",
-  voice_over_training: "/admin/voice-over",
   superadmin: "/superadmin",
 };
 
@@ -57,8 +54,6 @@ export function getRoleInfo(role) {
       return { label: "Admin", color: "bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300" };
     case "voice_over":
       return { label: "Voice Over", color: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" };
-    case "voice_over_training":
-      return { label: "Voice Over Training", color: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300" };
     case "superadmin":
       return { label: "Super Admin", color: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" };
     default:

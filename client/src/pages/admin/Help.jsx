@@ -37,7 +37,7 @@ export default function Help() {
       color: "text-blue-600",
       items: [
         "Invite and manage team accounts from the Users screen.",
-        "Roles: Admin (full console), Content Manager (prompts plus Production Hub, Publish, Trending Hub, Channel Planner, Link Vault, and Help), Publisher (Publish, Production Hub, Trending Hub, Channel Planner, Link Vault, and Help), Viewer (prompt library only), Voice Over (Voice-over Schedule tab only), and Voice Over Training (VO Training tab only).",
+        "Roles: Admin (full console), Content Manager (prompts plus Production Hub, Publish, Trending Hub, Channel Planner, Link Vault, and Help), Publisher (Publish, Production Hub, Trending Hub, Channel Planner, Link Vault, and Help), Viewer (prompt library only), and Voice Over (Voice-over schedule only).",
         "Assign one or more roles when adding or editing a user; limited roles use the same login page and only see their allowed areas.",
       ],
     },
@@ -109,11 +109,12 @@ export default function Help() {
       icon: Mic,
       color: "text-emerald-600",
       items: [
-        "Two tabs: Schedule (Production Hub tasks by date) and VO Training (last 10 completed videos with script and voice-over attached).",
+        "Two tabs: Script (scheduled scripts for the selected channel—copy or download as .txt) and Schedule (Production Hub tasks by date).",
+        "Channel mapping: Tamil Thuli → Tamil Thuli Script, TT Media → TT Media Script, TT Bharat → TT Bharat Script.",
+        "Public (no login) link: /voice-over?Channel=TamilThuli | TTMedia | TTBharat — same Script/Schedule UI; channel comes from the query string.",
         "Schedule: Content button on each row action bar—tap to edit title and script in one modal; tasks with a script also show a word-count pill (e.g. 450w) in the badge row.",
         "Download script (.txt), upload/replace/download/remove voice-over audio (stored in MongoDB GridFS).",
-        "VO Training: browse recent completed work and download script or voice-over files for reference.",
-        "voice_over role sees Schedule only; voice_over_training sees VO Training only; Admin sees both tabs.",
+        "voice_over role and Admin can access this page.",
       ],
     },
     {

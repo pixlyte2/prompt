@@ -73,7 +73,7 @@ const FEATURES = [
   {
     icon: Mic,
     title: "Voice-over Studio",
-    caption: "Schedule voice-over tasks and level up your team with the VO Training library.",
+    caption: "Schedule and manage voice-over tasks from Production Hub.",
     accent: "from-purple-500/20 to-purple-500/0 text-purple-500",
   },
   {

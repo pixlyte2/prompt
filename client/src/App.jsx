@@ -68,6 +68,7 @@ export default function App() {
         <Route path="/landing" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/superadmin-login" element={<SuperAdminLogin />} />
+        <Route path="/voice-over" element={<VoiceOver publicAccess />} />
 
         <Route
           path="/admin"
@@ -199,7 +200,7 @@ export default function App() {
         <Route
           path="/admin/voice-over"
           element={
-            <PrivateRoute allowedRoles={["admin", "voice_over", "voice_over_training"]}>
+            <PrivateRoute allowedRoles={["admin", "voice_over"]}>
               <VoiceOver />
             </PrivateRoute>
           }

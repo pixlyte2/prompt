@@ -54,7 +54,7 @@ export default function Topbar({ title = "Dashboard", icon: Icon, onCacheClear, 
 
   const isVoiceOverRole =
     !hasRole("admin", "content_manager", "publisher") &&
-    hasRole("voice_over", "voice_over_training");
+    hasRole("voice_over");
 
   const handleLogout = () => {
     logout();

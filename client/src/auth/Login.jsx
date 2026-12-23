@@ -50,7 +50,7 @@ const BRAND_FEATURES = [
   {
     icon: Mic,
     label: "Voice-over",
-    caption: "Schedule tasks · VO Training library",
+    caption: "Schedule and manage voice-over tasks",
   },
   {
     icon: MessageSquare,

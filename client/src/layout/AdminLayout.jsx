@@ -89,7 +89,7 @@ export default function AdminLayout({
   const isAdmin = hasRole("admin");
   const isContentManager = hasRole("content_manager");
   const isPublisher = hasRole("publisher");
-  const hasVoiceOver = hasRole("voice_over") || hasRole("voice_over_training");
+  const hasVoiceOver = hasRole("voice_over");
   const isVoLimitedRole =
     !isAdmin && !isContentManager && !isPublisher && hasVoiceOver;
 
