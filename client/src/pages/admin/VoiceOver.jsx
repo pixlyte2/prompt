@@ -1383,6 +1383,20 @@ export default function VoiceOver({ publicAccess = false }) {
     };
   }, [load, loadPublishChannels]);
 
+  // Public links are opened daily — refetch when the page is restored from bfcache.
+  useEffect(() => {
+    if (!publicAccess) return undefined;
+
+    const onPageShow = (e) => {
+      if (!e.persisted) return;
+      load();
+      loadPublishChannels();
+    };
+
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [publicAccess, load, loadPublishChannels]);
+
   const channelOptions = useMemo(() => {
     if (publicAccess) {
       if (!publicMeta && !publicAlias) return [];

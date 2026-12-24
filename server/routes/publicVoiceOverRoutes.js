@@ -5,6 +5,16 @@ const voiceOverUpload = require("../middleware/voiceOverUpload");
 
 const VOICE_OVER_MAX_BYTES = 4 * 1024 * 1024;
 
+/** Prevent browsers/proxies from serving stale public Voice-over data. */
+function noStoreCache(req, res, next) {
+  res.set({
+    "Cache-Control": "no-store, no-cache, must-revalidate, private",
+    Pragma: "no-cache",
+    Expires: "0",
+  });
+  next();
+}
+
 function handleVoiceOverUpload(req, res, next) {
   voiceOverUpload.single("file")(req, res, (err) => {
     if (err) {
@@ -18,6 +28,8 @@ function handleVoiceOverUpload(req, res, next) {
     next();
   });
 }
+
+router.use(noStoreCache);
 
 router.get("/meta", ctrl.getMeta);
 router.get("/tasks", ctrl.getTasks);

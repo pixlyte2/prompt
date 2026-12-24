@@ -64,8 +64,8 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    exposedHeaders: ["Content-Length", "Content-Type"],
+    allowedHeaders: ["Content-Type", "Authorization", "Cache-Control", "Pragma"],
+    exposedHeaders: ["Content-Length", "Content-Type", "Cache-Control"],
     maxAge: 86400
   })
 );
